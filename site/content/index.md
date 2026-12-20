@@ -38,7 +38,10 @@ order: 1
           <span>vault.keel</span>
           <span class="ink-tablet-tag">Core v1.0 · / {}</span>
         </div>
-        <pre><code class="language-keel">pub opaque record Positive(value: Int) {
+<!-- /raw -->
+
+```keel
+pub opaque record Positive(value: Int) {
   pub fn inc(self) -> Positive / {} =
     self.copy(value = self.value + 1)
   pub fn raw(self) -> Int / {} = self.value
@@ -50,11 +53,15 @@ pub fn positive(n: Int)
   else { .Err("non-positive") }
 
 pub fn sum_even(xs: List[Int]) -> Int / {} {
-  let picked = List[Int].build { out =>
-    xs.for_each(x => if x % 2 == 0 { out.push(x) })
+  let evens = List[Int].build { out =>
+    xs.for_each(x =>
+      if x % 2 == 0 { out.push(x) })
   }
-  picked |> (ys => ys.fold(0, (acc, x) => acc + x))
-}</code></pre>
+  evens |> (ys => ys.fold(0, (a, x) => a + x))
+}
+```
+
+<!-- raw -->
       </div>
     </div>
   </div>

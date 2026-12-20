@@ -40,31 +40,31 @@
 <p>Keel separates language semantics into <strong>five orthogonal axes</strong>. Every feature lives on one axis, and every rule applies uniformly across all types without special-case container exceptions.</p>
 <h2 id="1-immutable-values-scoped-builders">1. Immutable Values &amp; Scoped Builders</h2>
 <p>Records and enums are immutable by default. When constructing collections or byte buffers efficiently, Keel provides second-class <code>scoped mut</code> builders governed by three uniform laws: they cannot escape their scope, hold exclusive access, and cannot cross <code>await</code> suspension points.</p>
-<pre><code class="language-keel">record Point(x: Int, y: Int)
+<pre><code class="language-keel"><span class="tok-kw">record</span> <span class="tok-ty">Point</span>(x: <span class="tok-ty">Int</span>, y: <span class="tok-ty">Int</span>)
 
-pub fn norm_squares(points: List[Point]) -&gt; List[Int] / {} =
-  List[Int].build { out =&gt;
-    points.for_each(p =&gt; out.push(p.x * p.x + p.y * p.y))
+<span class="tok-kw">pub</span> <span class="tok-kw">fn</span> norm_squares(points: <span class="tok-ty">List</span>[<span class="tok-ty">Point</span>]) <span class="tok-op">-&gt;</span> <span class="tok-ty">List</span>[<span class="tok-ty">Int</span>] / {} =
+  <span class="tok-ty">List</span>[<span class="tok-ty">Int</span>].build { out <span class="tok-op">=&gt;</span>
+    points.for_each(p <span class="tok-op">=&gt;</span> out.push(p.x * p.x + p.y * p.y))
   }</code></pre>
 <h2 id="2-linear-capabilities-data-sendable">2. Linear Capabilities: <code>Data ⊂ Sendable</code></h2>
 <p>Instead of a lattice of overlapping marker traits, Keel uses one linear two-predicate chain:</p>
 <div class="table-wrap"><table><thead><tr><th>Predicate</th><th>Meaning</th><th>Examples</th></tr></thead><tbody><tr><td><code>Data</code></td><td>Deeply immutable, value-comparable, safe for CTFE &amp; parallel reads</td><td><code>Int</code>, <code>String</code>, <code>Bytes</code>, immutable <code>record</code>/<code>enum</code> of <code>Data</code></td></tr><tr><td><code>Sendable</code></td><td>Safe to transfer across tasks via <code>Channel[T]</code> or <code>async.scope</code></td><td>All <code>Data</code>, <code>Atomic[T]</code>, <code>Mutex[T]</code>, <code>Channel[T]</code>, <code>Sendable fn</code></td></tr><tr><td>Any Type</td><td>General storable types including thread-local mutable <code>class</code></td><td><code>class</code>, <code>MutList[T]</code>, closures capturing local <code>Mut</code></td></tr></tbody></table></div>
 <h2 id="3-single-effect-row-structured-concurrency">3. Single Effect Row &amp; Structured Concurrency</h2>
 <p>Observable effects live in one row <code>/ {IO, Async, Mut, e}</code>. Pure <code>/ {}</code> functions forbid blocking I/O, async suspension, and shared <code>Mut</code> writes while still permitting local <code>let mut</code> and <code>scoped mut</code> builders.</p>
-<pre><code class="language-keel">import package std
+<pre><code class="language-keel"><span class="tok-kw">import</span> <span class="tok-kw">package</span> std
 
-pub fn greet(name: String) -&gt; Result[Unit, String] / IO {
-  std.io.println(&quot;hello, ${name}&quot;)
+<span class="tok-kw">pub</span> <span class="tok-kw">fn</span> greet(name: <span class="tok-ty">String</span>) <span class="tok-op">-&gt;</span> <span class="tok-ty">Result</span>[<span class="tok-ty">Unit</span>, <span class="tok-ty">String</span>] / <span class="tok-ty">IO</span> {
+  std.io.println(<span class="tok-str">&quot;hello, ${name}&quot;</span>)
 }</code></pre>
 <p>Blocking <code>io.*</code> (<code>/ IO</code>) and suspendable non-blocking <code>net.*</code> (<code>/ {IO, Async}</code>) are strictly separated, backed natively by <code>kqueue</code> (macOS), <code>epoll</code> (Linux), and completion-based <code>IOCP</code> (Windows).</p>
 <h2 id="4-contextual-opaque-types-explicit-witnesses">4. Contextual <code>opaque</code> Types &amp; Explicit Witnesses</h2>
 <p>Public exports require explicit signatures; internal helpers enjoy full local inference. Adding <code>opaque</code> to a <code>record</code>, <code>enum</code>, or <code>class</code> restricts representation access (construction, fields, <code>.copy</code>, destructuring) strictly to the defining module — the compiler enforces its own <code>pub opaque enum Verified</code> IR trust seal using this exact feature.</p>
-<pre><code class="language-keel">pub opaque record NonEmpty(raw: String) {
-  pub fn text(self) -&gt; String / {} = self.raw
+<pre><code class="language-keel"><span class="tok-kw">pub</span> <span class="tok-kw">opaque</span> <span class="tok-kw">record</span> <span class="tok-ty">NonEmpty</span>(raw: <span class="tok-ty">String</span>) {
+  <span class="tok-kw">pub</span> <span class="tok-kw">fn</span> text(<span class="tok-kw">self</span>) <span class="tok-op">-&gt;</span> <span class="tok-ty">String</span> / {} = <span class="tok-kw">self</span>.raw
 }
 
-pub fn parse(s: String) -&gt; Result[NonEmpty, String] / {} =
-  if s.byte_len() &gt; 0 { .Ok(NonEmpty(s)) } else { .Err(&quot;empty&quot;) }</code></pre>
+<span class="tok-kw">pub</span> <span class="tok-kw">fn</span> parse(s: <span class="tok-ty">String</span>) <span class="tok-op">-&gt;</span> <span class="tok-ty">Result</span>[<span class="tok-ty">NonEmpty</span>, <span class="tok-ty">String</span>] / {} =
+  <span class="tok-kw">if</span> s.byte_len() &gt; <span class="tok-num">0</span> { <span class="tok-var">.Ok</span>(<span class="tok-ty">NonEmpty</span>(s)) } <span class="tok-kw">else</span> { <span class="tok-var">.Err</span>(<span class="tok-str">&quot;empty&quot;</span>) }</code></pre>
 <h2 id="5-single-lowering-verified-ir">5. Single-Lowering Verified IR</h2>
 <p>Checked code lowers <strong>once</strong> into Verified SSA IR (<code>Ir_validate.verify</code>). Constant evaluation (CTFE), the reference evaluator, the WebAssembly 1.0 backend, and the Native LLVM backend all consume the same sealed representation — and pure <code>/ {}</code> optimizations can be translation-validated live via Z3 (<code>--verify-opt</code>).</p>
 <ul><li>Try any snippet interactively in the <a href="./playground/">Browser Playground</a>.</li><li>Read the complete <a href="https://github.com/keellang/keel/blob/main/docs/spec.md">Language Specification</a>.</li></ul>

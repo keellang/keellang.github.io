@@ -799,6 +799,15 @@ pre code {
   font-size: inherit;
 }
 
+/* Wabi-Sabi Inkstone syntax tokens (emitted at build time by keel-ssg) */
+.tok-kw  { color: #de7f60; font-weight: 500; }
+.tok-ty  { color: #95bab0; }
+.tok-str { color: #dec082; }
+.tok-num { color: #d4a68a; }
+.tok-var { color: #c79a82; }
+.tok-op  { color: #a79e90; }
+.tok-cm  { color: #847c71; font-style: italic; }
+
 hr {
   border: 0;
   border-top: 1px solid var(--clay);

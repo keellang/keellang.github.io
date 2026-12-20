@@ -66,22 +66,23 @@
           <span>vault.keel</span>
           <span class="ink-tablet-tag">Core v1.0 · / {}</span>
         </div>
-        <pre><code class="language-keel">pub opaque record Positive(value: Int) {
-  pub fn inc(self) -> Positive / {} =
-    self.copy(value = self.value + 1)
-  pub fn raw(self) -> Int / {} = self.value
+<pre><code class="language-keel"><span class="tok-kw">pub</span> <span class="tok-kw">opaque</span> <span class="tok-kw">record</span> <span class="tok-ty">Positive</span>(value: <span class="tok-ty">Int</span>) {
+  <span class="tok-kw">pub</span> <span class="tok-kw">fn</span> inc(<span class="tok-kw">self</span>) <span class="tok-op">-&gt;</span> <span class="tok-ty">Positive</span> / {} =
+    <span class="tok-kw">self</span>.copy(value = <span class="tok-kw">self</span>.value + <span class="tok-num">1</span>)
+  <span class="tok-kw">pub</span> <span class="tok-kw">fn</span> raw(<span class="tok-kw">self</span>) <span class="tok-op">-&gt;</span> <span class="tok-ty">Int</span> / {} = <span class="tok-kw">self</span>.value
 }
 
-pub fn positive(n: Int)
-    -> Result[Positive, String] / {} =
-  if n > 0 { .Ok(Positive(n)) }
-  else { .Err("non-positive") }
+<span class="tok-kw">pub</span> <span class="tok-kw">fn</span> positive(n: <span class="tok-ty">Int</span>)
+    <span class="tok-op">-&gt;</span> <span class="tok-ty">Result</span>[<span class="tok-ty">Positive</span>, <span class="tok-ty">String</span>] / {} =
+  <span class="tok-kw">if</span> n &gt; <span class="tok-num">0</span> { <span class="tok-var">.Ok</span>(<span class="tok-ty">Positive</span>(n)) }
+  <span class="tok-kw">else</span> { <span class="tok-var">.Err</span>(<span class="tok-str">&quot;non-positive&quot;</span>) }
 
-pub fn sum_even(xs: List[Int]) -> Int / {} {
-  let picked = List[Int].build { out =>
-    xs.for_each(x => if x % 2 == 0 { out.push(x) })
+<span class="tok-kw">pub</span> <span class="tok-kw">fn</span> sum_even(xs: <span class="tok-ty">List</span>[<span class="tok-ty">Int</span>]) <span class="tok-op">-&gt;</span> <span class="tok-ty">Int</span> / {} {
+  <span class="tok-kw">let</span> evens = <span class="tok-ty">List</span>[<span class="tok-ty">Int</span>].build { out <span class="tok-op">=&gt;</span>
+    xs.for_each(x <span class="tok-op">=&gt;</span>
+      <span class="tok-kw">if</span> x % <span class="tok-num">2</span> == <span class="tok-num">0</span> { out.push(x) })
   }
-  picked |> (ys => ys.fold(0, (acc, x) => acc + x))
+  evens <span class="tok-op">|&gt;</span> (ys <span class="tok-op">=&gt;</span> ys.fold(<span class="tok-num">0</span>, (a, x) <span class="tok-op">=&gt;</span> a + x))
 }</code></pre>
       </div>
     </div>
