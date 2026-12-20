@@ -1,0 +1,445 @@
+// Authoritative Stage 0-v1.0.0 completion ledger for Keel Playground review.
+
+export const STAGE_SUMMARY = {
+  headline: "Keel v1.0.0 · Zero-OCaml Self-Hosted Compiler, Proofs & Pure IR Optimizer",
+  subtitle:
+    "Five strictly orthogonal axes, layered self-hosted compiler in Keel compiled to Native LLVM and wasm32-wasip1, contextual opaque nominals, async networking (kqueue/epoll/IOCP), Z3-verified pure / {} IR optimizations + P3 runtime/LLVM speedups, 58 mechanized Rocq/Iris/VST proofs (0 Admitted), and a 3-stage zero-OCaml fixed-point bootstrap.",
+  kpis: [
+    { label: "Stable Release", value: "v1.0.0", detail: "Core + std · MIT License · ABI v1 locked" },
+    { label: "Self-Hosted Compiler", value: "0% OCaml", detail: "Native LLVM + wasm32-wasip1 Playground" },
+    { label: "Formal Proofs", value: "58 / 58", detail: "Rocq 9.1.1 + Iris 4.5 + VST · 0 Admitted" },
+    { label: "Native C11 / ABI Suite", value: "974", detail: "GC smoke (-DKEEL_DEBUG_GC -Werror) + ABI v1" },
+    { label: "Stage 2 == Stage 3", value: "84.85 MB", detail: "SHA-256 byte-identical across Win/Mac/Linux" },
+    { label: "Invariants Guarded", value: "57", detail: "INV-001 through INV-057 enforced" },
+  ],
+};
+
+export const DUNE_LAYERS = [
+  { name: "compiler/support", deps: "none", modules: "diag, float_fmt, symbol, blake2b, query_db, wasm_bin, wasm_vm, host_*" },
+  { name: "compiler/syntax", deps: "support", modules: "ast, lexer, parser, desugar, dump" },
+  { name: "compiler/pkg", deps: "support, syntax", modules: "semver, manifest, lockfile, resolver, module_graph, pkg_host" },
+  { name: "compiler/check", deps: "support, syntax, pkg", modules: "types, cap, resolve, conformance, namespace, module_env, checker" },
+  { name: "compiler/lsp", deps: "support, syntax, check, pkg", modules: "lsp_json, lsp_pos, lsp_index, lsp_db, lsp_server" },
+  { name: "compiler/ir", deps: "support, syntax, check", modules: "ir, ir_lower, ir_link, ir_validate, ir_opt, ir_smt, ir_export, ir_codec" },
+  { name: "compiler/eval", deps: "support, ir", modules: "ir_eval, ctfe, eval_machine, eval_scheduler" },
+  { name: "compiler/wasm", deps: "support, ir", modules: "wasm_abi, wasm_emit, wasm_compile" },
+  { name: "compiler/llvm", deps: "support, ir", modules: "llvm_abi, llvm_meta, llvm_debug, llvm_emit, llvm_reloc, llvm_compile" },
+  { name: "compiler/playground", deps: "support..llvm", modules: "playground_api (compiled to wasm32-wasip1 via wasi-sdk)" },
+];
+
+export const BOOTSTRAP_CHAIN = [
+  {
+    step: "Stage 0 Seed (.ll)",
+    detail: "Committed deterministic target seed compiled cleanly via Clang -O2 with zero OCaml or Dune",
+    artifact: "stage1 compiler binary",
+  },
+  {
+    step: "Stage 1 → Stage 2",
+    detail: "Self-hosted compiler checks, verifies IR, runs Z3-validated pure IR optimizer, and emits full compiler LLVM IR",
+    artifact: "stage2.ll (84,833,416 B)",
+  },
+  {
+    step: "Stage 2 → Stage 3",
+    detail: "Stage 2 recompiles the entire self-hosted compiler across Windows x64, macOS arm64, and Linux x86_64",
+    artifact: "stage3.ll == stage2.ll (SHA-256 22ed0039…)",
+  },
+  {
+    step: "WASM Playground",
+    detail: "Same v1.0.0 compiler targets wasm32-wasip1 + wasi-sdk to power this zero-server browser Playground",
+    artifact: "keel_compiler.wasm (6.24 MB)",
+  },
+];
+
+export const STAGES = [
+  {
+    id: "stage-0",
+    group: "core",
+    tag: "Stage 0",
+    title: "Spec Lock, Layered Dune Scaffold & Guards",
+    status: "done",
+    invariants: ["INV-001", "INV-002", "INV-003", "INV-004", "INV-005"],
+    summary:
+      "Reset Keel around 5 orthogonal axes (v0.2.2 archived on tag v0.2.2-archive), vendored zero-dependency keel.support primitives, and enforced strict compiler/LOC/layer/token lint guards.",
+    highlights: [
+      "Zero-dep keel.support: Diag (CJK UTF-8 carets), Float_fmt (exact dyadic IEEE-754), Symbol, Query_db, Wasm_bin/Wasm_vm",
+      "Strict -warn-error +8+11+26+27+32+33+34, per-file <= 2,500 LOC ceiling, retired v0.2.2 token guard, DSM budget (.arch-budget.json)",
+    ],
+    verification: "test_support_v03: 18 passed · test_lint: 1,222 passed",
+    exampleId: "v03_overview",
+    inspectTab: "tokens",
+  },
+  {
+    id: "stage-1",
+    group: "core",
+    tag: "Stage 1",
+    title: "Frontend & 5-Axis Static Checker",
+    status: "done",
+    invariants: ["INV-001", "INV-004"],
+    summary:
+      "Implemented keel.syntax (strict UTF-8 String, 32-bit Rune, radix ints, LL(2)+Pratt parser, minimal use <- and |> desugar) and keel.check (5-axis static verification).",
+    highlights: [
+      "Data ⊂ Sendable ⊂ Any Type linear chain; 3 Uniform Laws of scoped (Non-Escape, Exclusivity, Sync-Only)",
+      "Single effect row / {IO, Async, Mut, e}, explicit await, unified capture law, nominal interface/witness/extension, lexical unsafe",
+    ],
+    verification: "test_syntax_v03: 78 passed · test_check_v03: 122 passed · live hover tooltips",
+    exampleId: "v03_desugar",
+    inspectTab: "desugar",
+  },
+  {
+    id: "stage-1c",
+    group: "core",
+    tag: "Stage 1c",
+    title: "Anonymous Tuples & Correlated Exhaustiveness",
+    status: "done",
+    invariants: ["INV-006"],
+    summary:
+      "Added fixed-arity immutable product types (A, B) with zero-based chained projection (t.0.1), let/match destructuring, correlated exhaustiveness checking, and Map.entries().",
+    highlights: [
+      "Capabilities (Data/Sendable), structural ==/!=, and inherent Eq + Hashable derive uniformly element by element",
+      "Guarded arms never count toward exhaustiveness; missing tuple component combinations are statically rejected",
+    ],
+    verification: "Covered in test_syntax_v03, test_check_v03, and 4-way differential suites",
+    exampleId: "v03_tuples",
+    inspectTab: "output",
+  },
+  {
+    id: "stage-2",
+    group: "core",
+    tag: "Stage 2",
+    title: "Single-Lowering Verified SSA IR, Evaluator & CTFE",
+    status: "done",
+    invariants: ["INV-007"],
+    summary:
+      "Built keel.ir (single lowering sealed by Ir_validate.verified) and keel.eval (reference SSA evaluator, bounded CTFE const, OCaml 5 Effect.Deep FIFO async scheduler + LIFO cancel).",
+    highlights: [
+      "keel.eval depends only on keel.support + keel.ir — single-lowering IR truth enforced by dune build",
+      "Bounded CTFE (10,000 steps / 64-frame call limit), LIFO defer/recover with suppressed failures, O(1) Tail_self loops",
+    ],
+    verification: "test_ir_eval_v03: 154 passed, 0 failed",
+    exampleId: "v03_capabilities",
+    inspectTab: "ir",
+  },
+  {
+    id: "stage-3",
+    group: "core",
+    tag: "Stage 3",
+    title: "WASM 1.0 Backend, 3-Way CI & Live Playground",
+    status: "done",
+    invariants: ["INV-008"],
+    summary:
+      "Implemented keel.wasm emitting validated standard WebAssembly 1.0 MVP step functions, synced OCaml Wasm_runtime + JS host, CLI flags, and Web Worker Playground + stateless REPL.",
+    highlights: [
+      "Every emitted binary passes WASM 1.0 decoding & validation; unified ABI across OCaml Wasm_vm and Node/Browser V8",
+      "100,000-step self-tail calls at depth limit 8, panic spans & suppressed failures, live WAT/IR/Syntax inspection",
+    ],
+    verification: "test_wasm_diff_v03: 77 passed (77 ran on V8)",
+    exampleId: "v03_e2e_five_axes",
+    inspectTab: "wat",
+  },
+  {
+    id: "stage-4",
+    group: "polish",
+    tag: "Stage 4",
+    title: "Compiler-Shaped Dogfood Gate (Minilang)",
+    status: "done",
+    invariants: ["INV-009", "INV-010"],
+    summary:
+      "Authored a 1,316-LOC compiler-shaped Minilang fixture (dogfood_v03.keel: lexer, Pratt parser, resolver, folder, VM, CJK diagnostics, 320-level AST visitor, par.map + async.spawn) and fixed JS lexer stack growth.",
+    highlights: [
+      "28 assertions and 6 traces agree across IR Eval, Wasm_vm, V8, Native/LLVM, Playground JS bundle, and Stage 2 self-host",
+      "Rewrote lexer scanner continuation into one self-tail loop (12,000-token regression passes on Node default stack)",
+    ],
+    verification: "dogfood_v03.keel: return 28 · 6 traces · 641 nodes at depth 320 · 17,363 tokens",
+    exampleId: "v03_scoped_builders",
+    inspectTab: "output",
+  },
+  {
+    id: "stage-4b",
+    group: "polish",
+    tag: "Stage 4b",
+    title: "Pre-1.0 Stdlib Ergonomics & Pure Container Reads",
+    status: "done",
+    invariants: ["INV-011"],
+    summary:
+      "Added pure (/ {}) read queries across immutable, mutable, and scoped mut containers, UTF-8 String.rune_spans(), List[String].join(sep), and documented the parallel compiler boundary.",
+    highlights: [
+      "List.get(i) returns Option[T] for any signed Int64 index; Mut*/scoped mut builders expose pure get/contains/entries",
+      "String.rune_spans() returns List[(Rune, Int, Int)] UTF-8 byte spans for accurate CJK & grapheme layout",
+    ],
+    verification: "Verified across IR Eval, Wasm_vm, V8, and Native/LLVM",
+    exampleId: "v03_stage4d_polish",
+    inspectTab: "output",
+  },
+  {
+    id: "stage-4c",
+    group: "polish",
+    tag: "Stage 4c",
+    title: "Inferred Internal & Local Function Results",
+    status: "done",
+    invariants: ["INV-012"],
+    summary:
+      "Allowed non-generic, non-recursive internal and local fn declarations to omit -> R while keeping pub, interface, witness, and generic contracts explicit.",
+    highlights: [
+      "Forward-call DAG resolution resolves mutually ordered internal helpers and rejects cyclic omitted-result dependencies",
+      "Every checked function has a concrete return type sealed before IR lowering",
+    ],
+    verification: "Verified in test_check_v03 and 4-way differential suites",
+    exampleId: "v03_stage4d_polish",
+    inspectTab: "output",
+  },
+  {
+    id: "stage-4d",
+    group: "polish",
+    tag: "Stage 4d",
+    title: "Literals, Show Interpolation & Bounce/trampoline",
+    status: "done",
+    invariants: ["INV-013"],
+    summary:
+      "Added scientific floats (1e-6), raw (r#\"...\"#) and auto-dedented multiline (\"\"\"...\"\"\") strings, raw byte literals (b\"\\x00\\xFF\"), \"${expr}\" Show interpolation, and O(1)-depth Bounce[T]/trampoline.",
+    highlights: [
+      "Prelude Show interface dispatches built-in scalars, inherent conformances, and lexical witnesses in evaluation order",
+      "trampoline completes 100,000 mutual recursion steps at max_call_depth = 8 across all 4 engines",
+    ],
+    verification: "100k mutual_trampoline_100000 passed at depth 8 on IR Eval, Wasm_vm, V8 & Native/LLVM",
+    exampleId: "v03_stage4d_polish",
+    inspectTab: "output",
+  },
+  {
+    id: "stage-5",
+    group: "native",
+    tag: "Stage 5",
+    title: "Native/LLVM AOT Backend, Generational GC & Stage 0 LSP",
+    status: "done",
+    invariants: ["INV-002", "INV-014", "INV-015"],
+    summary:
+      "Delivered keel.llvm (opaque-pointer LLVM IR + Clang AOT), C11 generational-GC runtime (runtime/native/), 4-way differential parity, keel.lsp on Query_db, and closed all 11 Astra audit findings (3 P0, 3 P1, 5 P2).",
+    highlights: [
+      "C11 Generational GC: bump-pointer nursery, Cheney copying minor GC, old→young write barrier + remembered set, old-gen mark-sweep, C11 flex arrays [] (ASan + UBSan + -fstrict-flex-arrays=3 clean)",
+      "Stage 0 LSP (keel --lsp): Query_db Computed/Verified_clean/Early_cutoff, per-URI eviction on didClose, dot-completion recovery, UTF-16 CRLF/CR/CJK/astral positions, LSP 3.17 lifecycle & framing guards",
+    ],
+    verification: "test_llvm_diff_v03: 79/79 native · test_gc_smoke: 938 checks · test_lsp_v03: 1,278 checks",
+    exampleId: "v03_e2e_five_axes",
+    inspectTab: "llvm",
+  },
+  {
+    id: "stage-6",
+    group: "native",
+    tag: "Stage 6",
+    title: "Self-Hosting Bootstrap to Byte-for-Byte Fixed Point",
+    status: "done",
+    invariants: ["INV-016", "INV-017"],
+    summary:
+      "Added minimal / IO host builtins (io.read_file, io.write_file) and built bootstrap/keel_stage1.keel (260,112 B in frozen Core v0.3) compiling Stage 0 → Stage 1 → Stage 2 == Stage 3 to exact fixed point; closed all 6 Astra audit findings.",
+    highlights: [
+      "Genuine non-cheating compiler in Core v0.3: lexer (base-2^30 exact binary64 + ${expr} interpolation), parser+desugar, transitive effect/arity checker, SSA CFG lowerer, and ABI v1 LLVM IR emitter",
+      "stage2.ll == stage3.ll (11,188,878 B, BLAKE256 e58e52c3…) across spaces-in-dir & 64 KB nursery GC stress; Stage 2 independently compiles e2e_v03.keel (44) & dogfood_v03.keel (28) and rejects / IO in / {}",
+    ],
+    verification: "test_bootstrap_v03: 14/14 passed · bootstrap/assemble.py --check OK (260,112 B)",
+    exampleId: "v03_e2e_five_axes",
+    inspectTab: "llvm",
+  },
+  {
+    id: "stage-v04a",
+    group: "v04",
+    tag: "Stage v0.4a",
+    title: "Multi-File Modules, keel.toml Manifest, main(args) & Workspace LSP",
+    status: "done",
+    invariants: ["INV-002", "INV-018", "INV-019", "INV-020"],
+    summary:
+      "Added pure-OCaml keel.pkg manifest & module DAG layer, cross-package pub/internal visibility with canonical Symbol.symbol_key identities, per-module Ir_link lowering, 4-way main(args) + Option A CLI exit codes + KEEL_RT_* isolation, and workspace Query_db LSP with two-tier Early_cutoff.",
+    highlights: [
+      "keel.pkg DAG & multi-module checker: E_IMPORT_CYCLE, E_DUP_PACKAGE, E_PRIVATE, transitive pub nominal metadata, plus Audit #1–#28 & 15 final soundness fixes (INV-019)",
+      "4-way main(args: List[String]) excluding argv[0], CLI --project PATH + -- <args...>, KEEL_RT_* harness env isolation, and workspace cross-file LSP navigation",
+    ],
+    verification: "test_pkg_v04 passed · test_modules_v04: 339 · test_cli_v04: 64 · test_lsp_workspace_v04: 49",
+    exampleId: "v04a_entrypoint",
+    inspectTab: "output",
+  },
+  {
+    id: "stage-v04b",
+    group: "v04",
+    tag: "Stage v0.4b",
+    title: "Host CLI Streams (println/eprintln/stdin) & Bundled std Package",
+    status: "done",
+    invariants: ["INV-017", "INV-021", "INV-022"],
+    summary:
+      "Added fallible / IO stream builtins (io.println, io.eprintln, io.read_stdin) with 4-way ordered output parity, explicit std = { builtin = \"std\" } resolution shipping std.{lib,io,fs,cli}, Stage 6 bootstrap parity, and Playground bounded output capture.",
+    highlights: [
+      "Zero ABI bump (KEEL_NATIVE_ABI_VERSION 1, Wasm_abi.version = 3): ordered stdout/stderr capture separate from trace, strict UTF-8 BOM/CRLF stdin, canonical error tags",
+      "Explicit compiler-bundled std package via keel.toml with deterministic toolchain root lookup, workspace LSP navigation/completion, and Stage 2 fixed-point parity (11,239,011 B)",
+    ],
+    verification: "test_wasm_diff_v03: 83/83 V8 · test_llvm_diff_v03: 83/83 Native · test_cli_v04: 64 · test_bootstrap_v03: 17",
+    exampleId: "v04a_entrypoint",
+    inspectTab: "output",
+  },
+  {
+    id: "stage-v04c",
+    group: "v04",
+    tag: "Stage v0.4c",
+    title: "Expanded Host APIs (env/fs/process), pub import Re-Exports & std",
+    status: "done",
+    invariants: ["INV-002", "INV-003", "INV-017", "INV-023", "INV-024"],
+    summary:
+      "Added 9 fallible / IO host builtins (get_env, current_dir, read_dir, create_dir, remove_dir, remove_file, rename, metadata, run) with 4-way parity & KEEL_RT_* isolation, header-only pub import qualified namespace re-exports + workspace LSP chained dot completion, and expanded bundled std.{io,fs,cli,env,process,path}.",
+    highlights: [
+      "Zero ABI or Dune layer violations: runtime/host_unix/ installs Host_os hooks while keeping keel.support zero-dep and js_of_ocaml Playground builds clean; browser returns .Err(\"io error\")",
+      "Origin-preserving pub import re-exports (Namespace.ml) let a single `import package std` unlock std.fs.*, std.env.*, std.process.*, std.path.*, std.io.*, std.cli.* with Early_cutoff intact",
+    ],
+    verification: "test_wasm_diff_v03: 85/85 V8 · test_llvm_diff_v03: 85/85 Native · test_modules_v04: 353 · test_cli_v04: 73 · test_lsp_workspace_v04: 62 · test_bootstrap_v03: 17",
+    exampleId: "v04a_entrypoint",
+    inspectTab: "output",
+  },
+  {
+    id: "stage-v04d",
+    group: "v04",
+    tag: "Stage v0.4d",
+    title: "Package Manager (Git Deps, SemVer, keel.lock, Cache & Frozen LSP)",
+    status: "done",
+    invariants: ["INV-002", "INV-003", "INV-018", "INV-025", "INV-026"],
+    summary:
+      "Added pure SemVer 2.0.0 resolution, typed Git dependencies (rev/tag/branch/version + subdir), canonical BLAKE256-verified keel.lock, shell-free HTTPS-only native Git transport & immutable cache (runtime/pkg_unix/), explicit CLI --lock/--fetch/--update/--locked/--offline/--frozen modes, and frozen workspace LSP snapshots.",
+    highlights: [
+      "Pure keel.pkg solver & lockfile codec keep INV-002 allowlists and js_of_ocaml Playground builds clean while runtime/pkg_unix/ materializes Git objects directly without checkout hooks/symlinks/submodules",
+      "Read-only ordinary builds and frozen Workspace LSP preserve zero-Git keystroke performance and transitive cached-dependency navigation",
+    ],
+    verification: "test_pkg_v04 passed · test_pkg_git_v04 passed · test_cli_v04: 102 · test_lsp_workspace_v04: 73 · test_lint: 1462",
+    exampleId: "v04a_entrypoint",
+    inspectTab: "output",
+  },
+  {
+    id: "stage-v04e",
+    group: "v04",
+    tag: "Stage v0.4e",
+    title: "Incremental Backend (Per-Module .kmi / Relocatable .o Caching & Linking)",
+    status: "done",
+    invariants: ["INV-002", "INV-003", "INV-017", "INV-026", "INV-027", "INV-028"],
+    summary:
+      "Added host-path-free two-tier signature fingerprints (Sig_fingerprint), versioned binary .kmi fragment caching (Ir_codec), relocatable per-module LLVM IR units with immutable dso_local relocation vectors + link_glue.ll (Llvm_reloc), and native-only runtime/build_unix/ caching with automatic compiler stamping and 5-way parity.",
+    highlights: [
+      "Zero C ABI churn (KEEL_NATIVE_ABI_VERSION 1) and zero lib/*/dune allowlist changes: js_of_ocaml Playground builds and Stage 6 fixed-point bootstrap remain untouched",
+      "Content-addressed .kmi/.o/runtime .o cache achieves 1-invocation warm links, .o reuse across comment/whitespace shifts and relocated workspaces, self-healing on corruption, and strictly read-only --frozen builds",
+    ],
+    verification: "test_incremental_v04: 89 · test_cli_v04: 116 · test_lint: 1683 · 5-way parity & Stage 6 bootstrap verified",
+    exampleId: "v04a_entrypoint",
+    inspectTab: "output",
+  },
+  {
+    id: "stage-v05a",
+    group: "v05",
+    tag: "Stage v0.5a",
+    title: "Debug Support (Panic Traces & LLVM DWARF -g), Profiler & ABI Stability",
+    status: "done",
+    invariants: ["INV-002", "INV-017", "INV-023", "INV-029", "INV-030"],
+    summary:
+      "Added GC-safe runtime panic call-stack traces (head-64 + tail-16 truncation, KEEL_RT_BACKTRACE), opt-in LLVM DWARF 4 FullDebug (-g/--debug with lldb file:line and Keel function breakpoints), low-overhead Chrome Trace / folded-flamegraph / JSON runtime profiler (KEEL_RT_PROFILE), and mechanical C11/C++17/KMI1/WASM v3 ABI stability contracts.",
+    highlights: [
+      "Zero ABI bump (KEEL_NATIVE_ABI_VERSION 1, Wasm_abi.version = 3) and zero default/release IR drift: Stage 6 fixed-point bootstrap (11,419,381 B) stays byte-identical",
+      "Real lldb breakpoints verified on both monolithic and incremental --no-cache -g binaries, plus C11/C++17 extern \"C\", nm symbol prefix guard, and frozen KMI1 golden bytes",
+    ],
+    verification: "test_abi_v05: 295 · test_debug_prof_v05: 69 · 18/18 suites green",
+    exampleId: "v03_e2e_five_axes",
+    inspectTab: "llvm",
+  },
+  {
+    id: "stage-v05b",
+    group: "v05",
+    tag: "Stage v0.5b",
+    title: "Cross-Platform Interop (keel_cabi_v1, Fat Binary, C#/Java/WASM ESM)",
+    status: "done",
+    invariants: ["INV-002", "INV-017", "INV-030", "INV-031", "INV-032"],
+    summary:
+      "Added shared root pub fn FFI export extraction (Ir_export), fixed-width zero-struct-by-value keel_cabi_v1 native shared/static libraries & self-contained C11/C++17 headers across Mach-O/ELF/COFF, macOS universal fat binaries via lipo (--arch universal), and WASM ABI v3 ESM + .d.mts/.d.ts library packages (--emit-wasm-esm).",
+    highlights: [
+      "Per-library opaque handles with module provenance, CRT-heap-owned bytes_free, -fvisibility=hidden zero-leak shared libraries (verified on macOS Mach-O and Podman Alpine Linux ELF), and real-toolchain E2E for C11/C++17, C# .NET 11 P/Invoke, Java 27 Panama FFM + JNI, and Node 26 ESM",
+      "Preserves frozen KEEL_NATIVE_ABI_VERSION 1, KMI1 golden bytes, WASM ABI v3, runtime/playground JS host parity, and Stage 6 fixed-point bootstrap (11,419,381 B)",
+    ],
+    verification: "test_interop_v05: 97 · test_abi_v05: 295 · Podman Alpine Linux ELF verified · 18/18 suites green",
+    exampleId: "v03_e2e_five_axes",
+    inspectTab: "llvm",
+  },
+  {
+    id: "stage-v06",
+    group: "v09",
+    tag: "Stage v0.6",
+    title: "Contextual opaque Nominals, Async Networking (kqueue/epoll/IOCP) & Host APIs",
+    status: "done",
+    invariants: ["INV-033", "INV-034", "INV-035", "INV-036"],
+    summary:
+      "Added contextual opaque record/class/enum access gates, non-blocking net.* TCP + timers over OS reactors (kqueue/epoll/IOCP) plus std.net/std.http, and binary/atomic file, process, and scoped advisory file-lock host APIs.",
+    highlights: [
+      "opaque erases identically to underlying nominal types (mechanized in proofs/fv1/) while preserving uniform Data/Sendable and structural ==/!=",
+      "net.* separates suspendable / {IO, Async} I/O from synchronous / IO socket cleanup; browser/WASM cleanly returns .Err(\"unsupported\")",
+    ],
+    verification: "Cross-module E_OPAQUE matrix + async TCP/HTTP & file lock suites passing",
+    exampleId: "v09_opaque_constraints_unsafe",
+    inspectTab: "output",
+  },
+  {
+    id: "stage-v07",
+    group: "v09",
+    tag: "Stage v0.7",
+    title: "Full Zero-OCaml Self-Hosting & Self-Hosted wasm32-wasip1 Playground",
+    status: "done",
+    invariants: ["INV-046", "INV-047", "INV-048"],
+    summary:
+      "Completed full compiler migration into compiler/ written in Keel, retired OCaml/Dune to v0.7-ocaml-archive, and replaced js_of_ocaml with this self-hosted wasm32-wasip1 Playground.",
+    highlights: [
+      "Clean 3-stage zero-OCaml bootstrap produces byte-identical stage2.ll == stage3.ll across Linux x86_64, macOS arm64, and Windows x64",
+      "Unified 8-suite Python test harness verifies frontend, IR, Z3 SMT, 5-way parity, LSP, GC soak, Playground WASI, and differential corpus",
+    ],
+    verification: "bootstrap/bootstrap.py --require-no-ocaml + 8/8 suites green",
+    exampleId: "v09_syntax_tour",
+    inspectTab: "output",
+  },
+  {
+    id: "stage-v08",
+    group: "v09",
+    tag: "Stage v0.8",
+    title: "Security/Network Hardening & Mechanized Formal Proofs (FV-1 through FV-4)",
+    status: "done",
+    invariants: ["INV-049", "INV-050", "INV-051"],
+    summary:
+      "Closed all 58 Rocq 9.1.1 + Iris 4.5 + CompCert 3.17 + VST 3.2beta theorems (0 Admitted, verified with coqchk and Print Assumptions) covering opaque erasure, scoped laws, generational GC Cheney/mark-sweep invariants, and keel_cabi_v1 safety.",
+    highlights: [
+      "FV-3b closed with zero changes to KEEL_NATIVE_ABI_VERSION 1, keel_gc_core.{h,c}, or object layout",
+      "Hardened HTTP/TCP parser bounds, process timeouts, lockfile integrity, and browser CSP/WASI isolation",
+    ],
+    verification: "make -C proofs verify: 58/58 theorems · 0 Admitted · coqchk clean",
+    exampleId: "v09_structured_async_streams",
+    inspectTab: "output",
+  },
+  {
+    id: "stage-v09",
+    group: "v09",
+    tag: "Stage v0.9",
+    title: "Z3-Verified Pure IR Optimizer, Callable Fields & P3 Performance (3.6×–8.1×)",
+    status: "done",
+    invariants: ["INV-052", "INV-053", "INV-054", "INV-055", "INV-056", "INV-057"],
+    summary:
+      "Added Z3 SMT-LIB2 translation-validated pure / {} IR optimizations (copy prop, CSE/GVN, DCE, intraprocedural closure devirtualization), callable function-field invocation, and Stage v0.9 P3 runtime/LLVM optimizations.",
+    highlights: [
+      "P3 Frame slab pool, bounded sync direct calls, 2 MiB nursery, inline Float64/Int div-mod/edge moves, and guarded acyclic fastcc scalar companions",
+      "Zero ABI v1 or proof-perimeter churn: 5.1×–7.2× faster BLAKE2b scalar hash, 2.1×–3.6× faster GC trees, and 6.2 ms / 5.1 MB async concurrency",
+    ],
+    verification: "KEEL_REQUIRE_Z3=1 + 974/974 GC smoke + 3-OS 7-benchmark cross-language matrix",
+    exampleId: "v09_callable_fields_closures",
+    inspectTab: "llvm",
+  },
+  {
+    id: "release-v100",
+    group: "v09",
+    tag: "Release v1.0.0",
+    title: "Stable Public Release (MIT, Core + std, Locked ABI v1 & 58/58 Proofs)",
+    status: "done",
+    invariants: ["INV-001", "INV-048", "INV-049", "INV-057"],
+    summary:
+      "First stable public release of Keel under the MIT License: self-hosted Core compiler and bundled std 1.0.0 with locked KEEL_NATIVE_ABI_VERSION 1, KMI1, Wasm_abi v3, and all 58 Rocq/Iris/CompCert/VST proofs intact.",
+    highlights: [
+      "Deterministic zero-OCaml 3-stage fixed point (stage2.ll == stage3.ll) verified across Windows x64, macOS arm64, and Linux x86_64",
+      "Companion ecosystem split cleanly under github.com/keellang (keel-web, keel-contract, keel-vscode, keel-benchmarks)",
+    ],
+    verification: "keel 1.0.0 · 58/58 Rocq/Iris/VST · 3-OS bootstrap + full Z3 self-hosted suite",
+    exampleId: "v09_syntax_tour",
+    inspectTab: "output",
+  },
+];

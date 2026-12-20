@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <style>
+    .ink { stroke: #252320; }
+    @media (prefers-color-scheme: dark) {
+      .ink { stroke: #ece6dc; }
+    }
+  </style>
+  <!-- Keel Enso Mon: open Japanese kamon circle framing a timber keel K-joinery -->
+  <path class="ink" d="M106 50 A44 44 0 1 1 88 26" stroke-width="5" stroke-linecap="round" />
+  <path class="ink" d="M48 34 V94" stroke-width="7" stroke-linecap="round" />
+  <path class="ink" d="M52 64 L82 38" stroke-width="6.5" stroke-linecap="round" />
+  <path d="M60 58 L84 90" stroke="#7c9891" stroke-width="6.5" stroke-linecap="round" />
+  <path d="M36 78 H60" stroke="#c45d3e" stroke-width="3.5" stroke-linecap="round" />
+</svg>

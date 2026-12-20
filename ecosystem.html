@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ecosystem, Downloads &amp; Proofs — Keel</title>
+    <meta name="description" content="Download Keel v1.0.0 prebuilt archives, inspect the 58 mechanized Rocq/Iris/VST proofs, and explore companion repositories." />
+    <link rel="icon" type="image/svg+xml" href="./assets/logo.svg" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="./" aria-label="Keel home">
+          <svg class="brand-mon" width="32" height="32" viewBox="0 0 128 128" fill="none" aria-hidden="true">
+            <path d="M106 50 A44 44 0 1 1 88 26" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" />
+            <path d="M48 34 V94" stroke="currentColor" stroke-width="7.5" stroke-linecap="round" />
+            <path d="M52 64 L82 38" stroke="currentColor" stroke-width="7" stroke-linecap="round" />
+            <path d="M60 58 L84 90" stroke="#7c9891" stroke-width="7" stroke-linecap="round" />
+            <path d="M36 78 H60" stroke="#c45d3e" stroke-width="4" stroke-linecap="round" />
+          </svg>
+          <span class="brand-wordmark">Keel</span>
+          <span class="hanko-seal" title="Stable Release">v1.0.0</span>
+        </a>
+
+        <nav class="site-nav" aria-label="Primary navigation">
+        <a href="./" class="nav-link">Home</a>
+        <a href="tour.html" class="nav-link">Tour</a>
+        <a href="ecosystem.html" class="nav-link is-active">Ecosystem</a>
+        <a href="./playground/" class="nav-link">Playground</a>
+        <a href="https://github.com/keellang/keel" class="nav-link nav-external">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="site-main">
+      <article class="container prose">
+<h1 id="downloads-formal-verification-ecosystem">Downloads, Formal Verification &amp; Ecosystem</h1>
+<h2 id="prebuilt-v1-0-0-archives">Prebuilt v1.0.0 Archives</h2>
+<p>Every release archive on <a href="https://github.com/keellang/keel/releases/tag/v1.0.0">GitHub Releases</a> is self-contained (<code>bin/keel</code>, <code>std/</code>, <code>runtime/native/</code>, <code>runtime/keel_wasm_host.mjs</code>, <code>LICENSE</code>, <code>CHANGELOG.md</code>). Unpack, add <code>bin/</code> to <code>PATH</code>, and start immediately with zero extra environment variables:</p>
+<pre><code class="language-sh">keel --version
+keel new my_app
+keel run --project my_app</code></pre>
+<div class="table-wrap"><table><thead><tr><th>Platform</th><th>Archive</th><th>Notes</th></tr></thead><tbody><tr><td>Windows x64</td><td><code>keel-1.0.0-x86_64-pc-windows-msvc.zip</code></td><td>Native IOCP async reactor, Clang native linkage</td></tr><tr><td>macOS arm64</td><td><code>keel-1.0.0-aarch64-apple-darwin.tar.gz</code></td><td>Native <code>kqueue</code> reactor, supports <code>--arch universal</code></td></tr><tr><td>Linux x86_64</td><td><code>keel-1.0.0-x86_64-unknown-linux-gnu.tar.gz</code></td><td>Native <code>epoll</code> reactor, ELF <code>keel_cabi_v1</code> shared libs</td></tr></tbody></table></div>
+<p>Verify downloads against <code>SHA256SUMS.txt</code> on the release page, or bootstrap directly from source with zero OCaml:</p>
+<pre><code class="language-sh">git clone https://github.com/keellang/keel.git
+cd keel
+python3 bootstrap/bootstrap.py --require-no-ocaml --out target/bootstrap/keel
+KEEL_REQUIRE_Z3=1 python3 scripts/test_self_hosted.py --keel target/bootstrap/keel</code></pre>
+<h2 id="58-machine-checked-proofs-admitted-0">58 Machine-Checked Proofs (<code>Admitted = 0</code>)</h2>
+<p>Keel’s formal verification suite lives in <a href="https://github.com/keellang/keel/tree/main/proofs"><code>proofs/</code></a> and runs under Rocq 9.1.1, Iris 4.5.0, CompCert 3.17, and VST 3.2beta:</p>
+<div class="table-wrap"><table><thead><tr><th>Suite</th><th>Scope</th><th>Verification</th></tr></thead><tbody><tr><td><strong>FV-1</strong></td><td>5-Axis Core semantic type soundness, <code>Data ⊂ Sendable</code>, 3 Uniform Laws of <code>scoped</code>, <code>opaque</code> erasure</td><td>Rocq + Iris 4.5 · 0 axioms</td></tr><tr><td><strong>FV-2</strong></td><td>Concurrent Separation Logic: <code>Atomic</code>, <code>Mutex</code> poisoning, <code>Channel</code>, LIFO <code>async.scope</code> cancellation, <code>recover</code></td><td>Rocq + Iris 4.5 · 0 axioms</td></tr><tr><td><strong>FV-3a</strong></td><td>Abstract generational GC isomorphism, write-barrier remset completeness, mark-sweep reclamation</td><td>Rocq + Iris 4.5 · 0 axioms</td></tr><tr><td><strong>FV-3b</strong></td><td>Deductive C11 verification &amp; refinement of all 9 functions of <code>runtime/native/keel_gc_core.c</code></td><td>CompCert 3.17 + VST 3.2beta</td></tr><tr><td><strong>FV-4</strong></td><td>SSA IR validator soundness + extracted OCaml oracle differentially verified against <code>compiler/ir/</code></td><td>Rocq + <code>check-diff</code> (34/34)</td></tr><tr><td><strong>cabi_check</strong></td><td>Deductive C11 verification of all 5 functions in strict-C11 FFI ingress <code>runtime/native/keel_cabi_check.c</code></td><td>CompCert 3.17 + VST 3.2beta</td></tr></tbody></table></div>
+<h2 id="companion-repositories">Companion Repositories</h2>
+<ul><li><strong><a href="https://github.com/keellang/keel">keellang/keel</a></strong> — Core language, self-hosted compiler, runtime, bundled <code>std</code>, Playground, and proofs.</li><li><strong><a href="https://github.com/keellang/keel-ssg">keellang/keel-ssg</a></strong> — Pure-Keel static page generator that built this site.</li><li><strong><a href="https://github.com/keellang/keel-web">keellang/keel-web</a></strong> — Pure-Keel web framework (JSON, router, middleware, live &amp; in-memory server).</li><li><strong><a href="https://github.com/keellang/keel-contract">keellang/keel-contract</a></strong> — Out-of-core interface &amp; Z3-backed <code>opaque</code> invariant verifier.</li><li><strong><a href="https://github.com/keellang/keel-vscode">keellang/keel-vscode</a></strong> — VS Code &amp; Cursor extension with <code>keel lsp</code> support.</li><li><strong><a href="https://github.com/keellang/keel-benchmarks">keellang/keel-benchmarks</a></strong> — 7-benchmark × 3-OS cross-language performance matrix and interactive dashboard.</li></ul>
+</article>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <svg width="22" height="22" viewBox="0 0 128 128" fill="none" aria-hidden="true">
+            <path d="M106 50 A44 44 0 1 1 88 26" stroke="currentColor" stroke-width="6" stroke-linecap="round" />
+            <path d="M48 34 V94" stroke="currentColor" stroke-width="8" stroke-linecap="round" />
+            <path d="M52 64 L82 38" stroke="currentColor" stroke-width="7.5" stroke-linecap="round" />
+            <path d="M60 58 L84 90" stroke="#7c9891" stroke-width="7.5" stroke-linecap="round" />
+            <path d="M36 78 H60" stroke="#c45d3e" stroke-width="4.5" stroke-linecap="round" />
+          </svg>
+          <span>Keel v1.0.0 · MIT License</span>
+        </div>
+        <div class="footer-meta">
+          <span>Generated by <a href="https://github.com/keellang/keel-ssg">keel-ssg</a>, written and compiled in Keel v1.0.0.</span>
+          <span class="sep" aria-hidden="true">·</span>
+          <a href="https://github.com/keellang">github.com/keellang</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

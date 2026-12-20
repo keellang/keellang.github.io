@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Keel Playground</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-left">
+        <a class="brand" href="../" target="_top" aria-label="Back to Keel Home" title="Back to Keel Home">
+          <svg class="brand-mark" width="24" height="24" viewBox="0 0 128 128" fill="none" aria-hidden="true">
+            <path d="M106 50 A44 44 0 1 1 88 26" stroke="currentColor" stroke-width="6.5" stroke-linecap="round" />
+            <path d="M48 34 V94" stroke="currentColor" stroke-width="9" stroke-linecap="round" />
+            <path d="M52 64 L82 38" stroke="currentColor" stroke-width="8.5" stroke-linecap="round" />
+            <path d="M60 58 L84 90" stroke="#7c9891" stroke-width="8.5" stroke-linecap="round" />
+            <path d="M36 78 H60" stroke="#c45d3e" stroke-width="5" stroke-linecap="round" />
+          </svg>
+          <span class="brand-name">Keel</span>
+        </a>
+        <span class="version-label">v1.0.0</span>
+
+        <label class="example-picker" for="example-select">
+          <span class="sr-only">Example program</span>
+          <select id="example-select" aria-label="Select example program"></select>
+        </label>
+      </div>
+
+      <div class="topbar-right">
+        <button id="stages-btn" class="ghost-btn stages-pill-btn" type="button" title="Review completed Stages 0–v1.0 milestones and metrics">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span>Stages 0–v1.0</span>
+        </button>
+
+        <button id="share-btn" class="ghost-btn" type="button" title="Copy shareable playground URL">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M6.5 9.5L9.5 6.5M7.5 4.5L9 3a2.12 2.12 0 1 1 3 3l-1.5 1.5M8.5 11.5L7 13a2.12 2.12 0 1 1-3-3l1.5-1.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          </svg>
+          <span id="share-label">Share</span>
+        </button>
+
+        <button id="reset-btn" class="ghost-btn" type="button" title="Restore selected example">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M3 8a5 5 0 1 0 1.46-3.54L3 6M3 2.5V6h3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span>Reset</span>
+        </button>
+
+        <button id="run-btn" class="primary-btn" type="button" title="Compile to WebAssembly and run (Ctrl/Cmd + Enter)">
+          <svg id="run-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M4.5 3.2L13 8L4.5 12.8V3.2Z" fill="currentColor" />
+          </svg>
+          <span id="run-label">Run</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="pane editor-pane" aria-label="Source editor">
+        <div class="pane-header">
+          <span class="pane-title" id="source-name">playground.keel</span>
+          <span class="pane-meta" id="cursor-pos">Ln 1, Col 1</span>
+        </div>
+
+        <div class="editor-shell">
+          <div id="editor" class="cm-host" aria-label="Keel source code"></div>
+        </div>
+      </section>
+
+      <section class="pane output-pane" aria-label="Execution output and compiler inspector">
+        <div class="pane-header output-header">
+          <div class="tablist" role="tablist" aria-label="Inspector views">
+            <button class="tab is-active" role="tab" aria-selected="true" data-tab="output" type="button">Output</button>
+            <button class="tab" role="tab" aria-selected="false" data-tab="stages" type="button">Stages <span class="tab-count">0–v1.0</span></button>
+            <button class="tab" role="tab" aria-selected="false" data-tab="repl" type="button">REPL</button>
+            <button class="tab" role="tab" aria-selected="false" data-tab="ir" type="button">IR</button>
+            <button class="tab" role="tab" aria-selected="false" data-tab="llvm" type="button">LLVM</button>
+            <button class="tab" role="tab" aria-selected="false" data-tab="wat" type="button">WAT</button>
+            <button class="tab" role="tab" aria-selected="false" data-tab="desugar" type="button">Desugar</button>
+            <button class="tab" role="tab" aria-selected="false" data-tab="ast" type="button">AST</button>
+            <button class="tab" role="tab" aria-selected="false" data-tab="tokens" type="button">Tokens</button>
+            <button class="tab" role="tab" aria-selected="false" data-tab="syntax" type="button">Syntax</button>
+          </div>
+          <span class="pane-meta" id="runtime-summary">Self-Hosted v1.0.0 · WASM + LLVM</span>
+        </div>
+
+        <div id="panel-output" class="panel is-active" role="tabpanel">
+          <div id="status-bar" class="status-bar" data-state="idle">
+            <span id="status-text" class="status-text">Ready</span>
+            <span id="metrics-text" class="metrics-text"></span>
+          </div>
+
+          <div id="output-body" class="output-body"></div>
+        </div>
+
+        <div id="panel-stages" class="panel stages-panel" role="tabpanel" hidden></div>
+
+        <div id="panel-repl" class="panel" role="tabpanel" hidden>
+          <div class="dump-toolbar">
+            <span id="repl-meta" class="pane-meta">Stateless WASM 1.0 REPL</span>
+            <button id="repl-reset-btn" class="ghost-btn compact-btn" type="button" title="Clear REPL history and declarations">Reset</button>
+          </div>
+          <div id="repl-history" class="repl-history" aria-live="polite"></div>
+          <div class="repl-composer">
+            <span class="repl-prompt" aria-hidden="true">keel&gt;</span>
+            <textarea
+              id="repl-input"
+              class="repl-input"
+              rows="1"
+              spellcheck="false"
+              autocapitalize="off"
+              autocomplete="off"
+              autocorrect="off"
+              placeholder="Expression or declaration (Enter to eval, Shift+Enter for newline, :help)"
+              aria-label="WASM REPL input"
+            ></textarea>
+            <button id="repl-run-btn" class="primary-btn compact-btn" type="button">Eval</button>
+          </div>
+        </div>
+
+        <div id="panel-dump" class="panel" role="tabpanel" hidden>
+          <div class="dump-toolbar">
+            <span id="dump-meta" class="pane-meta"></span>
+            <button id="copy-dump-btn" class="ghost-btn compact-btn" type="button">Copy</button>
+          </div>
+          <div id="syntax-outline" class="syntax-outline" hidden></div>
+          <pre id="dump-content" class="dump-content"></pre>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

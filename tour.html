@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Language Tour — Keel</title>
+    <meta name="description" content="A quiet walkthrough of Keel v1.0.0 — five strictly orthogonal axes, uniform scoped laws, explicit effects, opaque boundaries, and single-lowering Verified IR." />
+    <link rel="icon" type="image/svg+xml" href="./assets/logo.svg" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="./" aria-label="Keel home">
+          <svg class="brand-mon" width="32" height="32" viewBox="0 0 128 128" fill="none" aria-hidden="true">
+            <path d="M106 50 A44 44 0 1 1 88 26" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" />
+            <path d="M48 34 V94" stroke="currentColor" stroke-width="7.5" stroke-linecap="round" />
+            <path d="M52 64 L82 38" stroke="currentColor" stroke-width="7" stroke-linecap="round" />
+            <path d="M60 58 L84 90" stroke="#7c9891" stroke-width="7" stroke-linecap="round" />
+            <path d="M36 78 H60" stroke="#c45d3e" stroke-width="4" stroke-linecap="round" />
+          </svg>
+          <span class="brand-wordmark">Keel</span>
+          <span class="hanko-seal" title="Stable Release">v1.0.0</span>
+        </a>
+
+        <nav class="site-nav" aria-label="Primary navigation">
+        <a href="./" class="nav-link">Home</a>
+        <a href="tour.html" class="nav-link is-active">Tour</a>
+        <a href="ecosystem.html" class="nav-link">Ecosystem</a>
+        <a href="./playground/" class="nav-link">Playground</a>
+        <a href="https://github.com/keellang/keel" class="nav-link nav-external">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="site-main">
+      <article class="container prose">
+<h1 id="a-quiet-tour-of-keel-v1-0-0">A Quiet Tour of Keel v1.0.0</h1>
+<blockquote><p>Simplicity is not the absence of rigor; it is removing every second mechanism that tries to do the same job.</p></blockquote>
+<p>Keel separates language semantics into <strong>five orthogonal axes</strong>. Every feature lives on one axis, and every rule applies uniformly across all types without special-case container exceptions.</p>
+<h2 id="1-immutable-values-scoped-builders">1. Immutable Values &amp; Scoped Builders</h2>
+<p>Records and enums are immutable by default. When constructing collections or byte buffers efficiently, Keel provides second-class <code>scoped mut</code> builders governed by three uniform laws: they cannot escape their scope, hold exclusive access, and cannot cross <code>await</code> suspension points.</p>
+<pre><code class="language-keel">record Point(x: Int, y: Int)
+
+pub fn norm_squares(points: List[Point]) -&gt; List[Int] / {} =
+  List[Int].build { out =&gt;
+    points.for_each(p =&gt; out.push(p.x * p.x + p.y * p.y))
+  }</code></pre>
+<h2 id="2-linear-capabilities-data-sendable">2. Linear Capabilities: <code>Data ⊂ Sendable</code></h2>
+<p>Instead of a lattice of overlapping marker traits, Keel uses one linear two-predicate chain:</p>
+<div class="table-wrap"><table><thead><tr><th>Predicate</th><th>Meaning</th><th>Examples</th></tr></thead><tbody><tr><td><code>Data</code></td><td>Deeply immutable, value-comparable, safe for CTFE &amp; parallel reads</td><td><code>Int</code>, <code>String</code>, <code>Bytes</code>, immutable <code>record</code>/<code>enum</code> of <code>Data</code></td></tr><tr><td><code>Sendable</code></td><td>Safe to transfer across tasks via <code>Channel[T]</code> or <code>async.scope</code></td><td>All <code>Data</code>, <code>Atomic[T]</code>, <code>Mutex[T]</code>, <code>Channel[T]</code>, <code>Sendable fn</code></td></tr><tr><td>Any Type</td><td>General storable types including thread-local mutable <code>class</code></td><td><code>class</code>, <code>MutList[T]</code>, closures capturing local <code>Mut</code></td></tr></tbody></table></div>
+<h2 id="3-single-effect-row-structured-concurrency">3. Single Effect Row &amp; Structured Concurrency</h2>
+<p>Observable effects live in one row <code>/ {IO, Async, Mut, e}</code>. Pure <code>/ {}</code> functions forbid blocking I/O, async suspension, and shared <code>Mut</code> writes while still permitting local <code>let mut</code> and <code>scoped mut</code> builders.</p>
+<pre><code class="language-keel">import package std
+
+pub fn greet(name: String) -&gt; Result[Unit, String] / IO {
+  std.io.println(&quot;hello, ${name}&quot;)
+}</code></pre>
+<p>Blocking <code>io.*</code> (<code>/ IO</code>) and suspendable non-blocking <code>net.*</code> (<code>/ {IO, Async}</code>) are strictly separated, backed natively by <code>kqueue</code> (macOS), <code>epoll</code> (Linux), and completion-based <code>IOCP</code> (Windows).</p>
+<h2 id="4-contextual-opaque-types-explicit-witnesses">4. Contextual <code>opaque</code> Types &amp; Explicit Witnesses</h2>
+<p>Public exports require explicit signatures; internal helpers enjoy full local inference. Adding <code>opaque</code> to a <code>record</code>, <code>enum</code>, or <code>class</code> restricts representation access (construction, fields, <code>.copy</code>, destructuring) strictly to the defining module — the compiler enforces its own <code>pub opaque enum Verified</code> IR trust seal using this exact feature.</p>
+<pre><code class="language-keel">pub opaque record NonEmpty(raw: String) {
+  pub fn text(self) -&gt; String / {} = self.raw
+}
+
+pub fn parse(s: String) -&gt; Result[NonEmpty, String] / {} =
+  if s.byte_len() &gt; 0 { .Ok(NonEmpty(s)) } else { .Err(&quot;empty&quot;) }</code></pre>
+<h2 id="5-single-lowering-verified-ir">5. Single-Lowering Verified IR</h2>
+<p>Checked code lowers <strong>once</strong> into Verified SSA IR (<code>Ir_validate.verify</code>). Constant evaluation (CTFE), the reference evaluator, the WebAssembly 1.0 backend, and the Native LLVM backend all consume the same sealed representation — and pure <code>/ {}</code> optimizations can be translation-validated live via Z3 (<code>--verify-opt</code>).</p>
+<ul><li>Try any snippet interactively in the <a href="./playground/">Browser Playground</a>.</li><li>Read the complete <a href="https://github.com/keellang/keel/blob/main/docs/spec.md">Language Specification</a>.</li></ul>
+</article>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <svg width="22" height="22" viewBox="0 0 128 128" fill="none" aria-hidden="true">
+            <path d="M106 50 A44 44 0 1 1 88 26" stroke="currentColor" stroke-width="6" stroke-linecap="round" />
+            <path d="M48 34 V94" stroke="currentColor" stroke-width="8" stroke-linecap="round" />
+            <path d="M52 64 L82 38" stroke="currentColor" stroke-width="7.5" stroke-linecap="round" />
+            <path d="M60 58 L84 90" stroke="#7c9891" stroke-width="7.5" stroke-linecap="round" />
+            <path d="M36 78 H60" stroke="#c45d3e" stroke-width="4.5" stroke-linecap="round" />
+          </svg>
+          <span>Keel v1.0.0 · MIT License</span>
+        </div>
+        <div class="footer-meta">
+          <span>Generated by <a href="https://github.com/keellang/keel-ssg">keel-ssg</a>, written and compiled in Keel v1.0.0.</span>
+          <span class="sep" aria-hidden="true">·</span>
+          <a href="https://github.com/keellang">github.com/keellang</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>
