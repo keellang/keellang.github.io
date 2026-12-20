@@ -299,7 +299,28 @@ button:focus-visible {
   color: var(--sumi);
 }
 
-/* Sumi Inkstone Code Tablet */
+/* Hero Mascot & Sumi Inkstone Code Tablet */
+.hero-stage {
+  position: relative;
+}
+
+.hero-mascot-wrap {
+  display: flex;
+  justify-content: flex-end;
+  padding-right: 18px;
+  margin-bottom: -12px;
+  position: relative;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.hero-mascot {
+  width: 148px;
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 8px 14px rgba(35, 32, 29, 0.1));
+}
+
 .ink-tablet {
   background: var(--inkstone);
   color: var(--inkstone-text);
@@ -565,6 +586,123 @@ button:focus-visible {
   font-size: 0.91rem;
   color: var(--stone);
   line-height: 1.6;
+}
+
+/* Brand & Mascot Identity Showcase */
+.swatch-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--stone);
+}
+
+.swatch i {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid var(--clay-strong);
+}
+
+.brand-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+}
+
+.brand-plate {
+  margin: 0;
+  background: var(--paper-bright);
+  border: 1px solid var(--clay);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.brand-stage {
+  min-height: 210px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid var(--clay);
+}
+
+.brand-stage-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.brand-tile {
+  height: 100%;
+  min-height: 210px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.brand-tile-light {
+  background: var(--washi);
+}
+
+.brand-tile-dark {
+  background: var(--inkstone);
+}
+
+.brand-stage-mascot {
+  background: var(--washi);
+  padding: 24px;
+}
+
+.brand-stage-mascot img {
+  max-width: 240px;
+  height: auto;
+  display: block;
+}
+
+.brand-caption {
+  padding: 18px 20px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.brand-caption strong {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 1.08rem;
+  color: var(--sumi);
+}
+
+.brand-caption p {
+  margin: 4px 0 0;
+  font-size: 0.87rem;
+  color: var(--stone);
+}
+
+.brand-links {
+  display: inline-flex;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+}
+
+@media (max-width: 760px) {
+  .brand-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Prose pages (Tour / Ecosystem) */

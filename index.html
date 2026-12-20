@@ -51,12 +51,22 @@
       </div>
     </div>
 
-    <div class="ink-tablet" aria-label="Keel example program">
-      <div class="ink-tablet-bar">
-        <span>vault.keel</span>
-        <span class="ink-tablet-tag">Core v1.0 · / {}</span>
+    <div class="hero-stage">
+      <div class="hero-mascot-wrap">
+        <img
+          class="hero-mascot"
+          src="./assets/mascot.png"
+          alt="Keel Albatross Mascot"
+          width="960"
+          height="670"
+        />
       </div>
-      <pre><code class="language-keel">pub opaque record Positive(value: Int) {
+      <div class="ink-tablet" aria-label="Keel example program">
+        <div class="ink-tablet-bar">
+          <span>vault.keel</span>
+          <span class="ink-tablet-tag">Core v1.0 · / {}</span>
+        </div>
+        <pre><code class="language-keel">pub opaque record Positive(value: Int) {
   pub fn inc(self) -> Positive / {} =
     self.copy(value = self.value + 1)
   pub fn raw(self) -> Int / {} = self.value
@@ -73,6 +83,7 @@ pub fn sum_even(xs: List[Int]) -> Int / {} {
   }
   picked |> (ys => ys.fold(0, (acc, x) => acc + x))
 }</code></pre>
+      </div>
     </div>
   </div>
 </section>
@@ -227,6 +238,62 @@ pub fn sum_even(xs: List[Int]) -> Int / {} {
         </div>
         <p class="eco-desc">7-benchmark × 3-OS cross-language comparison against C, Rust, Go, Java/GraalVM, C# NativeAOT, Node.js, OCaml, and Haskell.</p>
       </a>
+    </div>
+  </div>
+</section>
+
+<section class="band band-tinted" id="identity">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">Identity &amp; Craft</p>
+        <h2>Logo &amp; Mascot</h2>
+        <p>Drawn in warm sumi ink, seiji celadon, and bengara terracotta — echoing Japanese timber joinery and long-range oceanic flight.</p>
+      </div>
+      <div class="swatch-row" aria-label="Keel brand palette">
+        <span class="swatch"><i style="background:#252320"></i>Sumi</span>
+        <span class="swatch"><i style="background:#7c9891"></i>Seiji</span>
+        <span class="swatch"><i style="background:#c45d3e"></i>Bengara</span>
+        <span class="swatch"><i style="background:#f4efe6"></i>Washi</span>
+      </div>
+    </div>
+
+    <div class="brand-grid">
+      <figure class="brand-plate">
+        <div class="brand-stage brand-stage-split">
+          <div class="brand-tile brand-tile-light">
+            <img src="./assets/logo.svg" alt="Keel Enso Mon Logo (Light)" width="112" height="112" />
+          </div>
+          <div class="brand-tile brand-tile-dark">
+            <img src="./assets/logo-dark.svg" alt="Keel Enso Mon Logo (Dark)" width="112" height="112" />
+          </div>
+        </div>
+        <figcaption class="brand-caption">
+          <div>
+            <strong>Keel Enso Mon</strong>
+            <p>Open kamon circle framing timber keel K-joinery.</p>
+          </div>
+          <div class="brand-links">
+            <a href="./assets/logo.svg">SVG (Light)</a>
+            <a href="./assets/logo-dark.svg">SVG (Dark)</a>
+          </div>
+        </figcaption>
+      </figure>
+
+      <figure class="brand-plate">
+        <div class="brand-stage brand-stage-mascot">
+          <img src="./assets/mascot.png" alt="Keel Albatross Mascot" width="240" height="168" />
+        </div>
+        <figcaption class="brand-caption">
+          <div>
+            <strong>Keel Albatross</strong>
+            <p>Steady long-haul flight with minimal effort — our language mascot.</p>
+          </div>
+          <div class="brand-links">
+            <a href="./assets/mascot.png">PNG (960×670)</a>
+          </div>
+        </figcaption>
+      </figure>
     </div>
   </div>
 </section>
