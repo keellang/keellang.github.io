@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Quiet Precision in Five Axes — Keel</title>
-    <meta name="description" content="Keel v1.0.0 — a GC-first, statically typed, 5-axis orthogonal programming language with a zero-OCaml self-hosted compiler (LLVM + WASM) and 58 mechanized Rocq/Iris/VST proofs." />
+    <meta name="description" content="Keel v1.2.0 — a GC-first, statically typed, 5-axis orthogonal programming language with a zero-OCaml self-hosted compiler (LLVM + WASM), Native ABI v2, 128-bit portable SIMD, deterministic parallel compilation, experimental JVM &amp;amp; .NET CLR backends, and 58 mechanized Rocq/Iris/VST proofs." />
     <link rel="icon" type="image/svg+xml" href="./assets/logo.svg" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
@@ -20,7 +20,7 @@
             <path d="M36 78 H60" stroke="#c45d3e" stroke-width="4" stroke-linecap="round" />
           </svg>
           <span class="brand-wordmark">Keel</span>
-          <span class="hanko-seal" title="Stable Release">v1.0.0</span>
+          <span class="hanko-seal" title="Stable Release">v1.2.0</span>
         </a>
 
         <nav class="site-nav" aria-label="Primary navigation">
@@ -37,16 +37,20 @@
       <section class="hero">
   <div class="container hero-grid">
     <div>
-      <p class="eyebrow">Keel Programming Language · v1.0.0</p>
+      <p class="eyebrow">Keel Programming Language · v1.2.0</p>
       <h1>Five orthogonal axes.<br />Zero OCaml.<br />Fifty-eight proofs.</h1>
       <p class="hero-lead">
         Keel is a GC-first, statically typed, immutable-by-default programming language designed
-        to eliminate overlapping mechanisms. One verified SSA pipeline compiles to Native LLVM and
-        WebAssembly, self-hosted to a byte-identical fixed point across Windows, macOS, and Linux.
+        to eliminate overlapping mechanisms. v1.2.0 ships Native ABI v2 (inline bump-pointer
+        nursery, unboxed numeric arrays), 128-bit portable SIMD, Wave 1+2 performance
+        optimizations, Cargo-style plugins (`keel install`, `keel --list`, `keel fmt`/`lsp`/`lint`),
+        deterministic `-j` DAG-wave parallel compilation, and experimental JVM &amp; .NET CLR
+        backends. One verified SSA pipeline compiles to Native LLVM and WebAssembly, self-hosted
+        to a byte-identical fixed point across Windows, macOS, and Linux.
       </p>
       <div class="hero-actions">
         <a class="btn btn-primary" href="#playground">Try in Playground</a>
-        <a class="btn btn-secondary" href="https://github.com/keellang/keel/releases/tag/v1.0.0">Download v1.0.0</a>
+        <a class="btn btn-secondary" href="https://github.com/keellang/keel/releases/tag/v1.2.0">Download v1.2.0</a>
         <a class="btn btn-quiet" href="./tour.html">Read the 5-Axis Tour →</a>
       </div>
     </div>
@@ -64,7 +68,7 @@
       <div class="ink-tablet" aria-label="Keel example program">
         <div class="ink-tablet-bar">
           <span>vault.keel</span>
-          <span class="ink-tablet-tag">Core v1.0 · / {}</span>
+          <span class="ink-tablet-tag">Core v1.2 · / {}</span>
         </div>
 <pre><code class="language-keel"><span class="tok-kw">pub</span> <span class="tok-kw">opaque</span> <span class="tok-kw">record</span> <span class="tok-ty">Positive</span>(value: <span class="tok-ty">Int</span>) {
   <span class="tok-kw">pub</span> <span class="tok-kw">fn</span> inc(<span class="tok-kw">self</span>) <span class="tok-op">-&gt;</span> <span class="tok-ty">Positive</span> / {} =
@@ -89,7 +93,7 @@
   </div>
 </section>
 
-<section class="ledger-strip" aria-label="Verified v1.0.0 metrics">
+<section class="ledger-strip" aria-label="Verified v1.2.0 metrics">
   <div class="container ledger-grid">
     <div class="ledger-item">
       <div class="ledger-value">58 / 58</div>
@@ -100,8 +104,8 @@
       <div class="ledger-label">3-stage fixed point identical on Win · Mac · Linux</div>
     </div>
     <div class="ledger-item">
-      <div class="ledger-value">ABI v1</div>
-      <div class="ledger-label">Locked C11/C++17 FFI, KMI1 &amp; WASM ABI v3</div>
+      <div class="ledger-value">ABI v2</div>
+      <div class="ledger-label">Inline bump-pointer nursery &amp; unboxed numeric arrays · 128-bit portable SIMD</div>
     </div>
     <div class="ledger-item">
       <div class="ledger-value">5 Axes</div>
@@ -161,7 +165,7 @@
     <div class="section-head">
       <div>
         <p class="eyebrow">Live Compiler · wasm32-wasip1</p>
-        <h2>Run Keel v1.0.0 right in your browser</h2>
+        <h2>Run Keel v1.2.0 right in your browser</h2>
         <p>Compiled locally in a Web Worker by Keel’s own self-hosted compiler (<code>keel_compiler.wasm</code>) — zero server execution, 15 interactive examples, REPL, and live IR / LLVM / WAT / AST inspection.</p>
       </div>
       <a href="./playground/" target="_blank" rel="noopener">Open full-screen Playground ↗</a>
@@ -171,14 +175,14 @@
       <div class="playground-chrome">
         <span class="playground-chrome-title">
           <span class="dot-seiji" aria-hidden="true"></span>
-          <span>keel 1.0.0 · self-hosted wasm32-wasip1 · client-only sandbox</span>
+          <span>keel 1.2.0 · self-hosted wasm32-wasip1 · client-only sandbox</span>
         </span>
         <a href="./playground/">Full viewport ↗</a>
       </div>
       <iframe
         class="playground-frame"
         src="./playground/index.html"
-        title="Keel v1.0.0 Interactive Browser Playground"
+        title="Keel v1.2.0 Interactive Browser Playground"
         loading="lazy"
       ></iframe>
     </div>
@@ -191,7 +195,7 @@
       <div>
         <p class="eyebrow">Repositories</p>
         <h2>Core compiler &amp; focused ecosystem</h2>
-        <p>Core stays lean — language, self-hosted compiler, runtime, formal proofs, Playground, and bundled <code>std</code> — while companion tools live in dedicated repositories.</p>
+        <p>Core stays lean — language, compiler, runtime, formal proofs, and bundled <code>std</code> — while formatter, LSP, linter, Playground, and packaging live in dedicated single-responsibility repositories.</p>`n        <p class="eco-map">The wider map includes <code>keel-web</code>, <code>keel-contract</code>, <code>keel-ssg</code>, <code>keel-benchmarks</code> (11 workloads × 3 OSes), and package feeds <code>homebrew-tap</code>, <code>scoop-bucket</code>, and <code>keel-aur</code>.</p>
       </div>
       <a href="./ecosystem.html">Downloads &amp; verification details →</a>
     </div>
@@ -200,44 +204,44 @@
       <a class="eco-card" href="https://github.com/keellang/keel">
         <div class="eco-card-top">
           <span class="eco-name">keellang/keel</span>
-          <span class="eco-tag">v1.0.0</span>
+          <span class="eco-tag">v1.2.0</span>
         </div>
-        <p class="eco-desc">Self-hosted compiler, C11 generational GC runtime, OS async reactor (kqueue/epoll/IOCP), bundled <code>std</code>, Playground, and 58 Rocq/Iris/VST proofs.</p>
+        <p class="eco-desc">Core language, self-hosted compiler, Native ABI v2 runtime with 128-bit SIMD, experimental JVM &amp; CLR backends, bundled <code>std</code>, and 58 Rocq/Iris/VST proofs.</p>
       </a>
-      <a class="eco-card" href="https://github.com/keellang/keel-ssg">
+      <a class="eco-card" href="https://github.com/keellang/keel-fmt">
         <div class="eco-card-top">
-          <span class="eco-name">keellang/keel-ssg</span>
+          <span class="eco-name">keellang/keel-fmt</span>
           <span class="eco-tag">v0.1.0</span>
         </div>
-        <p class="eco-desc">Pure-Keel static page generator (Markdown, front-matter, safe templating) dogfooded to generate this very website.</p>
+        <p class="eco-desc">Official source formatter (<code>keel fmt</code>), shipped as its own single-responsibility repository.</p>
       </a>
-      <a class="eco-card" href="https://github.com/keellang/keel-web">
+      <a class="eco-card" href="https://github.com/keellang/keel-lsp">
         <div class="eco-card-top">
-          <span class="eco-name">keellang/keel-web</span>
+          <span class="eco-name">keellang/keel-lsp</span>
           <span class="eco-tag">v0.1.0</span>
         </div>
-        <p class="eco-desc">Pure-Keel web framework built on <code>std.http</code> &amp; <code>std.net</code>: RFC 8259 JSON, router, onion middleware, and in-memory test client.</p>
+        <p class="eco-desc">Official Language Server (<code>keel lsp</code> / <code>keel-lsp</code>) with incremental diagnostics and navigation.</p>
       </a>
-      <a class="eco-card" href="https://github.com/keellang/keel-contract">
+      <a class="eco-card" href="https://github.com/keellang/keel-lint">
         <div class="eco-card-top">
-          <span class="eco-name">keellang/keel-contract</span>
+          <span class="eco-name">keellang/keel-lint</span>
           <span class="eco-tag">v0.1.0</span>
         </div>
-        <p class="eco-desc">Out-of-core interface &amp; dirty-boundary checker with Z3-backed <code>opaque</code> legal-representation invariant proofs.</p>
+        <p class="eco-desc">Official linter (<code>keel lint</code>) with idiom and correctness rules for Keel codebases.</p>
       </a>
       <a class="eco-card" href="https://github.com/keellang/keel-vscode">
         <div class="eco-card-top">
           <span class="eco-name">keellang/keel-vscode</span>
-          <span class="eco-tag">v1.0.0</span>
+          <span class="eco-tag">v1.2.1</span>
         </div>
-        <p class="eco-desc">TextMate syntax highlighting, bracket configuration, and built-in incremental Workspace LSP (<code>keel lsp</code>) for VS Code &amp; Cursor.</p>
+        <p class="eco-desc">VS Code / Cursor / Open VSX extension bundling <code>keel-lsp</code>, <code>keel-fmt</code>, and the debugger.</p>
       </a>
-      <a class="eco-card" href="https://github.com/keellang/keel-benchmarks">
+      <a class="eco-card" href="https://github.com/keellang/keel-playground">
         <div class="eco-card-top">
-          <span class="eco-name">keellang/keel-benchmarks</span>
+          <span class="eco-name">keellang/keel-playground</span>
           <span class="eco-tag">v1.0.0</span>
         </div>
-        <p class="eco-desc">7-benchmark × 3-OS cross-language comparison against C, Rust, Go, Java/GraalVM, C# NativeAOT, Node.js, OCaml, and Haskell.</p>
+        <p class="eco-desc">Self-hosted <code>wasm32-wasip1</code> Browser Playground — single source of truth for this site’s embedded compiler.</p>
       </a>
     </div>
   </div>
@@ -310,10 +314,10 @@
             <path d="M60 58 L84 90" stroke="#7c9891" stroke-width="7.5" stroke-linecap="round" />
             <path d="M36 78 H60" stroke="#c45d3e" stroke-width="4.5" stroke-linecap="round" />
           </svg>
-          <span>Keel v1.0.0 · MIT License</span>
+          <span>Keel v1.2.0 · MIT License</span>
         </div>
         <div class="footer-meta">
-          <span>Generated by <a href="https://github.com/keellang/keel-ssg">keel-ssg</a>, written and compiled in Keel v1.0.0.</span>
+          <span>Generated by <a href="https://github.com/keellang/keel-ssg">keel-ssg</a>, written and compiled in Keel v1.2.0.</span>
           <span class="sep" aria-hidden="true">·</span>
           <a href="https://github.com/keellang">github.com/keellang</a>
         </div>

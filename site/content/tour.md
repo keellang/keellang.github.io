@@ -1,6 +1,6 @@
 ---
 title: Language Tour
-description: A quiet walkthrough of Keel v1.0.0 — five strictly orthogonal axes, uniform scoped laws, explicit effects, opaque boundaries, and single-lowering Verified IR.
+description: A quiet walkthrough of Keel v1.2.0 — five strictly orthogonal axes, uniform scoped laws, explicit effects, opaque boundaries, and single-lowering Verified IR.
 nav: Tour
 order: 2
 ---
@@ -9,7 +9,7 @@ order: 2
 <article class="container prose">
 <!-- /raw -->
 
-# A Quiet Tour of Keel v1.0.0
+# A Quiet Tour of Keel v1.2.0
 
 > Simplicity is not the absence of rigor; it is removing every second mechanism that tries to do the same job.
 

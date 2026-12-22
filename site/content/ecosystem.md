@@ -1,6 +1,6 @@
 ---
 title: Ecosystem, Downloads & Proofs
-description: Download Keel v1.0.0 prebuilt archives, inspect the 58 mechanized Rocq/Iris/VST proofs, and explore companion repositories.
+description: Download Keel v1.2.0 prebuilt archives, inspect the 58 mechanized Rocq/Iris/VST proofs, and explore the single-responsibility ecosystem repositories.
 nav: Ecosystem
 order: 3
 ---
@@ -11,9 +11,19 @@ order: 3
 
 # Downloads, Formal Verification & Ecosystem
 
-## Prebuilt v1.0.0 Archives
+## What's New in v1.2.0
 
-Every release archive on [GitHub Releases](https://github.com/keellang/keel/releases/tag/v1.0.0) is self-contained (`bin/keel`, `std/`, `runtime/native/`, `runtime/keel_wasm_host.mjs`, `LICENSE`, `CHANGELOG.md`). Unpack, add `bin/` to `PATH`, and start immediately with zero extra environment variables:
+- **Native ABI v2** — inline bump-pointer nursery and unboxed numeric arrays.
+- **128-bit portable SIMD** — stable cross-platform vector intrinsics.
+- **Wave 1+2 performance optimizations** across all 4 compilation targets.
+- **Cargo-style plugins** — `keel install`, `keel --list`, and `keel fmt` / `lsp` / `lint` tool routing.
+- **Parallel compilation** — `-j` / `--jobs` over a deterministic DAG-wave schedule.
+- **Experimental JVM & .NET CLR backends**, alongside Native LLVM and WebAssembly.
+- **58 machine-checked proofs** (`Admitted = 0`) under Rocq/Iris/CompCert/VST.
+
+## Prebuilt v1.2.0 Archives
+
+Every release archive on [GitHub Releases](https://github.com/keellang/keel/releases/tag/v1.2.0) is self-contained (`bin/keel`, `std/`, `runtime/native/`, `runtime/keel_wasm_host.mjs`, `LICENSE`, `CHANGELOG.md`). Unpack, add `bin/` to `PATH`, and start immediately with zero extra environment variables:
 
 ```sh
 keel --version
@@ -23,9 +33,9 @@ keel run --project my_app
 
 | Platform | Archive | Notes |
 | --- | --- | --- |
-| Windows x64 | `keel-1.0.0-x86_64-pc-windows-msvc.zip` | Native IOCP async reactor, Clang native linkage |
-| macOS arm64 | `keel-1.0.0-aarch64-apple-darwin.tar.gz` | Native `kqueue` reactor, supports `--arch universal` |
-| Linux x86_64 | `keel-1.0.0-x86_64-unknown-linux-gnu.tar.gz` | Native `epoll` reactor, ELF `keel_cabi_v1` shared libs |
+| Windows x64 | `keel-1.2.0-x86_64-pc-windows-msvc.zip` | Native IOCP async reactor, Clang native linkage |
+| macOS arm64 | `keel-1.2.0-aarch64-apple-darwin.tar.gz` | Native `kqueue` reactor, supports `--arch universal` |
+| Linux x86_64 | `keel-1.2.0-x86_64-unknown-linux-gnu.tar.gz` | Native `epoll` reactor, ELF `keel_cabi_v1` shared libs |
 
 Verify downloads against `SHA256SUMS.txt` on the release page, or bootstrap directly from source with zero OCaml:
 
@@ -35,6 +45,10 @@ cd keel
 python3 bootstrap/bootstrap.py --require-no-ocaml --out target/bootstrap/keel
 KEEL_REQUIRE_Z3=1 python3 scripts/test_self_hosted.py --keel target/bootstrap/keel
 ```
+
+## Package Managers
+
+Keel tools ship through the official `homebrew-tap`, `scoop-bucket`, and `keel-aur` feeds — each now packages `keel`, `keel-fmt`, `keel-lsp`, and `keel-lint`.
 
 ## 58 Machine-Checked Proofs (`Admitted = 0`)
 
@@ -51,12 +65,18 @@ Keel’s formal verification suite lives in [`proofs/`](https://github.com/keell
 
 ## Companion Repositories
 
-- **[keellang/keel](https://github.com/keellang/keel)** — Core language, self-hosted compiler, runtime, bundled `std`, Playground, and proofs.
-- **[keellang/keel-ssg](https://github.com/keellang/keel-ssg)** — Pure-Keel static page generator that built this site.
+Clean single-responsibility split:
+
+- **[keellang/keel](https://github.com/keellang/keel)** (v1.2.0) — Core language, compiler, runtime, formal proofs, and bundled `std`.
+- **[keellang/keel-fmt](https://github.com/keellang/keel-fmt)** (v1.0.0) — Official source formatter (`keel fmt`).
+- **[keellang/keel-lsp](https://github.com/keellang/keel-lsp)** (v1.0.0) — Official Language Server (`keel lsp` / `keel-lsp`).
+- **[keellang/keel-lint](https://github.com/keellang/keel-lint)** (v1.0.0) — Official linter (`keel lint`).
+- **[keellang/keel-playground](https://github.com/keellang/keel-playground)** (v1.0.0) — Self-hosted `wasm32-wasip1` Browser Playground.
+- **[keellang/keel-vscode](https://github.com/keellang/keel-vscode)** (v1.2.1) — VS Code / Cursor / Open VSX extension (`keel-lsp`, `keel-fmt`, debugger).
 - **[keellang/keel-web](https://github.com/keellang/keel-web)** — Pure-Keel web framework (JSON, router, middleware, live & in-memory server).
 - **[keellang/keel-contract](https://github.com/keellang/keel-contract)** — Out-of-core interface & Z3-backed `opaque` invariant verifier.
-- **[keellang/keel-vscode](https://github.com/keellang/keel-vscode)** — VS Code & Cursor extension with `keel lsp` support.
-- **[keellang/keel-benchmarks](https://github.com/keellang/keel-benchmarks)** — 7-benchmark × 3-OS cross-language performance matrix and interactive dashboard.
+- **[keellang/keel-ssg](https://github.com/keellang/keel-ssg)** — Pure-Keel static page generator that built this site.
+- **[keellang/keel-benchmarks](https://github.com/keellang/keel-benchmarks)** — 11 workloads × 3 OSes cross-language performance matrix.
 
 <!-- raw -->
 </article>

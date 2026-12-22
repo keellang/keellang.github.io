@@ -1,6 +1,7 @@
 // Keel v0.3 WebAssembly host. Wasm owns control flow within a frame.
 // Values, suspended calls, lexical guards and task queues live in this module.
 const CONTINUE = -1, DONE = 0, SUSPENDED = 1, PANICKED = 2;
+const FAST_DEOPT_SENTINEL = Symbol("fast_deopt");
 const I64_MAX = (1n << 63n) - 1n, I64_MIN = -(1n << 63n);
 const FNV_OFFSET = 0xcbf29ce484222325n, FNV_PRIME = 0x100000001b3n;
 const noSpan = { source: "", start: 0, stop: 0, line: 0, col: 0 };
@@ -218,6 +219,39 @@ const err = value => variant("Result", "Err", [value]);
 const closure = (name, captures = []) => ({ k: "closure", name, captures });
 const bytes = data => ({ k: "bytes", data });
 const quote = s => ocamlEscapeBytes(utf8Encoder.encode(s));
+const QNAN_BITS = 0x7ff8000000000000n;
+const simd = (kind, lo, hi) => ({ k: "simd", kind, lo: BigInt.asIntN(64, lo), hi: BigInt.asIntN(64, hi) });
+
+function simdToView(lo, hi) {
+  const buf = new ArrayBuffer(16);
+  const dv = new DataView(buf);
+  dv.setBigInt64(0, lo, true);
+  dv.setBigInt64(8, hi, true);
+  return [buf, dv];
+}
+
+function viewToSimd(kind, dv) {
+  return simd(kind, dv.getBigInt64(0, true), dv.getBigInt64(8, true));
+}
+
+function showSimd(v) {
+  const [, dv] = simdToView(v.lo, v.hi);
+  if (v.kind === 0) {
+    const out = [];
+    for (let i = 0; i < 16; i++) out.push(String(dv.getUint8(i)));
+    return "U8x16(" + out.join(", ") + ")";
+  }
+  if (v.kind === 1) {
+    const out = [];
+    for (let i = 0; i < 4; i++) out.push(String(dv.getInt32(i * 4, true)));
+    return "I32x4(" + out.join(", ") + ")";
+  }
+  if (v.kind === 2) return `I64x2(${v.lo}, ${v.hi})`;
+  if (v.kind === 3) {
+    return `F64x2(${ocamlFloatString(dv.getFloat64(0, true))}, ${ocamlFloatString(dv.getFloat64(8, true))})`;
+  }
+  return invalid("simd kind " + v.kind);
+}
 
 function invalid(operation) {
   throw new Error("invalid verified IR: " + operation);
@@ -253,7 +287,12 @@ function show(v) {
     case "failure": return "Failure(" + quote(v.message) + ", [" + items(v.suppressed.map(([s]) => s)) + "])";
     case "tuple": return "(" + items(v.items) + ")";
     case "variant": return "." + v.tag + (v.items.length ? "(" + items(v.items) + ")" : "");
-    case "record": return "{" + [...v.fields].map(([n, x]) => n + " = " + show(x)).join(", ") + "}";
+    case "record": {
+      const fs = v.schema.fields;
+      const parts = new Array(fs.length);
+      for (let i = 0; i < fs.length; i++) parts[i] = fs[i] + " = " + show(v.fields[fs[i]]);
+      return "{" + parts.join(", ") + "}";
+    }
     case "class": return "<" + v.owner + ">";
     case "list": return "[" + items(v.items) + "]";
     case "set": return "Set[" + items(Array.from(v.ordered, e => e.key)) + "]";
@@ -271,6 +310,7 @@ function show(v) {
     case "task": return "<Task>";
     case "scope": return "<scope>";
     case "hash": return "<HashState>";
+    case "simd": return showSimd(v);
     default: return invalid("show " + v.k);
   }
 }
@@ -331,7 +371,241 @@ function intOp(at, mode, op, a, b) {
 function scalarString(value) {
   if (value === unit) return "unit";
   if (value.k === "rune") return String.fromCodePoint(value.value);
+  if (value.k === "simd") return showSimd(value);
   return typeof value === "number" ? ocamlFloatString(value) : String(value);
+}
+
+function simdOp(at, op, args) {
+  const dot = op.indexOf(".");
+  if (dot < 0) return invalid(op);
+  const prefix = op.slice(0, dot);
+  const method = op.slice(dot + 1);
+  const kind = prefix === "u8x16" ? 0 : prefix === "i32x4" ? 1 : prefix === "i64x2" ? 2 : prefix === "f64x2" ? 3 : -1;
+  if (kind < 0) return invalid(op);
+  if (method === "load_bytes" || method === "load_slice") {
+    const mem = byteView(args[0]);
+    const len = BigInt(mem.length);
+    const offB = args[1];
+    if (offB < 0n || offB > len || (len - offB) < 16n) throw new Panic("index out of bounds", at);
+    const off = Number(offB);
+    const buf = new ArrayBuffer(16);
+    new Uint8Array(buf).set(mem.subarray(off, off + 16));
+    return viewToSimd(kind, new DataView(buf));
+  }
+  if (method === "from_bits") return simd(3, args[0].lo, args[0].hi);
+  if (method === "splat") {
+    const buf = new ArrayBuffer(16);
+    const dv = new DataView(buf);
+    if (kind === 0) {
+      const b = Number(args[0] & 0xffn);
+      for (let i = 0; i < 16; i++) dv.setUint8(i, b);
+    } else if (kind === 1) {
+      const x = Number(BigInt.asIntN(32, args[0]));
+      for (let i = 0; i < 4; i++) dv.setInt32(i * 4, x, true);
+    } else if (kind === 2) {
+      dv.setBigInt64(0, args[0], true);
+      dv.setBigInt64(8, args[0], true);
+    } else {
+      dv.setFloat64(0, args[0], true);
+      dv.setFloat64(8, args[0], true);
+    }
+    return viewToSimd(kind, dv);
+  }
+  if (method === "from_lanes") {
+    const buf = new ArrayBuffer(16);
+    const dv = new DataView(buf);
+    if (kind === 0) for (let i = 0; i < 16; i++) dv.setUint8(i, Number(args[i] & 0xffn));
+    else if (kind === 1) for (let i = 0; i < 4; i++) dv.setInt32(i * 4, Number(BigInt.asIntN(32, args[i])), true);
+    else if (kind === 2) { dv.setBigInt64(0, args[0], true); dv.setBigInt64(8, args[1], true); }
+    else { dv.setFloat64(0, args[0], true); dv.setFloat64(8, args[1], true); }
+    return viewToSimd(kind, dv);
+  }
+  const a = args[0];
+  switch (method) {
+    case "to_bytes": {
+      const [buf] = simdToView(a.lo, a.hi);
+      return bytes(new Uint8Array(buf));
+    }
+    case "to_u8x16": return simd(0, a.lo, a.hi);
+    case "to_i32x4": return simd(1, a.lo, a.hi);
+    case "to_i64x2": case "to_bits": return simd(2, a.lo, a.hi);
+    case "to_f64x2": return simd(3, a.lo, a.hi);
+    case "not": return simd(kind, ~a.lo, ~a.hi);
+    case "and": return simd(kind, a.lo & args[1].lo, a.hi & args[1].hi);
+    case "or": return simd(kind, a.lo | args[1].lo, a.hi | args[1].hi);
+    case "xor": return simd(kind, a.lo ^ args[1].lo, a.hi ^ args[1].hi);
+    case "bitselect":
+      return simd(kind, (a.lo & args[1].lo) | ((~a.lo) & args[2].lo), (a.hi & args[1].hi) | ((~a.hi) & args[2].hi));
+  }
+  const [, dvA] = simdToView(a.lo, a.hi);
+  if (method === "extract") {
+    const idx = Number(args[1]);
+    if (kind === 0) return BigInt(dvA.getUint8(idx & 15));
+    if (kind === 1) return BigInt(dvA.getInt32((idx & 3) * 4, true));
+    if (kind === 2) return dvA.getBigInt64((idx & 1) * 8, true);
+    return dvA.getFloat64((idx & 1) * 8, true);
+  }
+  if (method === "replace") {
+    const idx = Number(args[1]);
+    if (kind === 0) dvA.setUint8(idx & 15, Number(args[2] & 0xffn));
+    else if (kind === 1) dvA.setInt32((idx & 3) * 4, Number(BigInt.asIntN(32, args[2])), true);
+    else if (kind === 2) dvA.setBigInt64((idx & 1) * 8, args[2], true);
+    else dvA.setFloat64((idx & 1) * 8, args[2], true);
+    return viewToSimd(kind, dvA);
+  }
+  const outBuf = new ArrayBuffer(16);
+  const out = new DataView(outBuf);
+  if (kind === 0) {
+    if (method === "sum_u64" || method === "wrapping_sum") {
+      let s = 0;
+      for (let i = 0; i < 16; i++) s += dvA.getUint8(i);
+      return BigInt(method === "wrapping_sum" ? (s & 0xff) : s);
+    }
+    if (method === "shl" || method === "shr") {
+      const sh = Number(args[1] & 7n);
+      for (let i = 0; i < 16; i++) {
+        const x = dvA.getUint8(i);
+        out.setUint8(i, method === "shl" ? ((x << sh) & 0xff) : ((x >>> sh) & 0xff));
+      }
+      return viewToSimd(0, out);
+    }
+    const [, dvB] = simdToView(args[1].lo, args[1].hi);
+    for (let i = 0; i < 16; i++) {
+      const x = dvA.getUint8(i), y = dvB.getUint8(i);
+      let r = 0;
+      switch (method) {
+        case "add": r = (x + y) & 0xff; break;
+        case "sub": r = (x - y) & 0xff; break;
+        case "mul": r = (x * y) & 0xff; break;
+        case "sat_add": r = Math.min(255, x + y); break;
+        case "sat_sub": r = Math.max(0, x - y); break;
+        case "min": r = Math.min(x, y); break;
+        case "max": r = Math.max(x, y); break;
+        case "eq_mask": r = x === y ? 0xff : 0; break;
+        case "lt_mask": r = x < y ? 0xff : 0; break;
+        case "le_mask": r = x <= y ? 0xff : 0; break;
+        case "gt_mask": r = x > y ? 0xff : 0; break;
+        case "ge_mask": r = x >= y ? 0xff : 0; break;
+        default: return invalid(op);
+      }
+      out.setUint8(i, r);
+    }
+    return viewToSimd(0, out);
+  }
+  if (kind === 1) {
+    if (method === "wrapping_sum" || method === "sum_i64") {
+      let s = 0n;
+      for (let i = 0; i < 4; i++) {
+        const x = BigInt(dvA.getInt32(i * 4, true));
+        s = method === "wrapping_sum" ? BigInt.asIntN(32, s + x) : (s + x);
+      }
+      return s;
+    }
+    if (method === "neg") {
+      for (let i = 0; i < 4; i++) out.setInt32(i * 4, (-dvA.getInt32(i * 4, true)) | 0, true);
+      return viewToSimd(1, out);
+    }
+    if (method === "shl" || method === "shr" || method === "ushr") {
+      const sh = Number(args[1] & 31n);
+      for (let i = 0; i < 4; i++) {
+        const x = dvA.getInt32(i * 4, true);
+        out.setInt32(i * 4, method === "shl" ? (x << sh) : method === "shr" ? (x >> sh) : (x >>> sh), true);
+      }
+      return viewToSimd(1, out);
+    }
+    const [, dvB] = simdToView(args[1].lo, args[1].hi);
+    for (let i = 0; i < 4; i++) {
+      const x = dvA.getInt32(i * 4, true), y = dvB.getInt32(i * 4, true);
+      let r = 0;
+      switch (method) {
+        case "add": r = (x + y) | 0; break;
+        case "sub": r = (x - y) | 0; break;
+        case "mul": r = Math.imul(x, y); break;
+        case "sat_add": r = Math.max(-2147483648, Math.min(2147483647, x + y)); break;
+        case "sat_sub": r = Math.max(-2147483648, Math.min(2147483647, x - y)); break;
+        case "min": r = Math.min(x, y); break;
+        case "max": r = Math.max(x, y); break;
+        case "eq_mask": r = x === y ? -1 : 0; break;
+        case "lt_mask": r = x < y ? -1 : 0; break;
+        case "le_mask": r = x <= y ? -1 : 0; break;
+        case "gt_mask": r = x > y ? -1 : 0; break;
+        case "ge_mask": r = x >= y ? -1 : 0; break;
+        default: return invalid(op);
+      }
+      out.setInt32(i * 4, r, true);
+    }
+    return viewToSimd(1, out);
+  }
+  if (kind === 2) {
+    if (method === "wrapping_sum") return BigInt.asIntN(64, a.lo + a.hi);
+    if (method === "neg") return simd(2, -a.lo, -a.hi);
+    if (method === "shl" || method === "shr" || method === "ushr") {
+      const sh = BigInt(Number(args[1] & 63n));
+      const fn = x => method === "shl" ? (x << sh) : method === "shr" ? (x >> sh) : (BigInt.asUintN(64, x) >> sh);
+      return simd(2, fn(a.lo), fn(a.hi));
+    }
+    const b = args[1];
+    const lane = (x, y) => {
+      switch (method) {
+        case "add": return x + y;
+        case "sub": return x - y;
+        case "mul": return x * y;
+        case "eq_mask": return x === y ? -1n : 0n;
+        case "lt_mask": return x < y ? -1n : 0n;
+        case "le_mask": return x <= y ? -1n : 0n;
+        case "gt_mask": return x > y ? -1n : 0n;
+        case "ge_mask": return x >= y ? -1n : 0n;
+        default: return invalid(op);
+      }
+    };
+    return simd(2, lane(a.lo, b.lo), lane(a.hi, b.hi));
+  }
+  // kind === 3 (F64x2)
+  const a0 = dvA.getFloat64(0, true), a1 = dvA.getFloat64(8, true);
+  if (method === "sum") return a0 + a1;
+  if (method === "neg") return simd(3, a.lo ^ (-9223372036854775808n), a.hi ^ (-9223372036854775808n));
+  if (method === "abs") return simd(3, a.lo & 0x7fffffffffffffffn, a.hi & 0x7fffffffffffffffn);
+  if (method === "sqrt") {
+    const r0 = Math.sqrt(a0), r1 = Math.sqrt(a1);
+    return simd(3, Number.isNaN(r0) ? QNAN_BITS : floatBits64(r0), Number.isNaN(r1) ? QNAN_BITS : floatBits64(r1));
+  }
+  const [, dvB] = simdToView(args[1].lo, args[1].hi);
+  const b0 = dvB.getFloat64(0, true), b1 = dvB.getFloat64(8, true);
+  if (method.endsWith("_mask")) {
+    const cmp = (x, y) => {
+      switch (method) {
+        case "eq_mask": return x === y ? -1n : 0n;
+        case "lt_mask": return x < y ? -1n : 0n;
+        case "le_mask": return x <= y ? -1n : 0n;
+        case "gt_mask": return x > y ? -1n : 0n;
+        case "ge_mask": return x >= y ? -1n : 0n;
+        default: return invalid(op);
+      }
+    };
+    return simd(2, cmp(a0, b0), cmp(a1, b1));
+  }
+  const fminBits = (x, y) => {
+    if (Number.isNaN(x) || Number.isNaN(y)) return QNAN_BITS;
+    if (x === 0 && y === 0) return (Object.is(x, -0) || Object.is(y, -0)) ? -9223372036854775808n : 0n;
+    return floatBits64(x < y ? x : y);
+  };
+  const fmaxBits = (x, y) => {
+    if (Number.isNaN(x) || Number.isNaN(y)) return QNAN_BITS;
+    if (x === 0 && y === 0) return (Object.is(x, 0) || Object.is(y, 0)) ? 0n : -9223372036854775808n;
+    return floatBits64(x > y ? x : y);
+  };
+  const fbin = (x, y) => {
+    switch (method) {
+      case "add": return floatBits64(x + y);
+      case "sub": return floatBits64(x - y);
+      case "mul": return floatBits64(x * y);
+      case "div": return floatBits64(x / y);
+      case "min": return fminBits(x, y);
+      case "max": return fmaxBits(x, y);
+      default: return invalid(op);
+    }
+  };
+  return simd(3, fbin(a0, b0), fbin(a1, b1));
 }
 
 function numberMember(at, op, a, b) {
@@ -409,6 +683,9 @@ function* hashValue(call, h, v) {
     case "unit": return fnvByte(h, 1);
     case "rune": return fnvInt64(fnvByte(h, 5), BigInt(v.value));
     case "bytes": return writeData(h, 0x42, v.data);
+    case "simd":
+      if (v.kind === 3) return invalid("value has no inherent Hashable");
+      return fnvInt64(fnvInt64(fnvByte(h, 0x30 + v.kind), v.lo), v.hi);
     case "tuple": case "list":
       h = fnvInt64(fnvByte(h, v.k === "tuple" ? 0x18 : 0x14), BigInt(v.items.length));
       for (const x of v.items) h = yield* hashValue(call, h, x);
@@ -452,6 +729,13 @@ function* equal(call, key, a, b) {
     case "unit": return true;
     case "rune": return a.value === b.value;
     case "bytes": return bytesEqual(a.data, b.data);
+    case "simd": {
+      if (a.kind !== b.kind) return false;
+      if (a.kind === 3) {
+        return bits64ToFloat(a.lo) === bits64ToFloat(b.lo) && bits64ToFloat(a.hi) === bits64ToFloat(b.hi);
+      }
+      return a.lo === b.lo && a.hi === b.hi;
+    }
     case "range": return a.start === b.start && a.stop === b.stop && a.inclusive === b.inclusive;
     case "failure":
       return a.message === b.message && a.suppressed.length === b.suppressed.length &&
@@ -460,7 +744,11 @@ function* equal(call, key, a, b) {
       if (a.owner !== b.owner) return false;
       if (key && a.owner !== "Option" && a.owner !== "Result") return yield call(a.owner + ".eq", [a, b]);
       if (a.k === "record") {
-        for (const [n, x] of a.fields) if (!(yield* equal(call, key, x, b.fields.get(n)))) return false;
+        const fs = a.schema.fields;
+        for (let i = 0; i < fs.length; i++) {
+          const n = fs[i];
+          if (!(yield* equal(call, key, a.fields[n], b.fields[n]))) return false;
+        }
         return true;
       }
       if (a.tag !== b.tag) return false;
@@ -537,9 +825,46 @@ function index(at, len, i) {
   return Number(i);
 }
 
+function equalSync(a, b) {
+  if (typeof a !== "object" || typeof b !== "object") return a === b;
+  if (a === b) return true;
+  if (a.k !== b.k) return false;
+  switch (a.k) {
+    case "unit": return true;
+    case "rune": return a.value === b.value;
+    case "bytes": return bytesEqual(a.data, b.data);
+    case "simd":
+      if (a.kind !== b.kind) return false;
+      if (a.kind === 3) return bits64ToFloat(a.lo) === bits64ToFloat(b.lo) && bits64ToFloat(a.hi) === bits64ToFloat(b.hi);
+      return a.lo === b.lo && a.hi === b.hi;
+    case "range": return a.start === b.start && a.stop === b.stop && a.inclusive === b.inclusive;
+    case "failure":
+      return a.message === b.message && a.suppressed.length === b.suppressed.length &&
+        a.suppressed.every(([message], i) => message === b.suppressed[i][0]);
+    case "record": {
+      if (a.owner !== b.owner) return false;
+      const fs = a.schema.fields;
+      for (let i = 0; i < fs.length; i++) {
+        const n = fs[i];
+        if (!equalSync(a.fields[n], b.fields[n])) return false;
+      }
+      return true;
+    }
+    case "variant":
+      if (a.owner !== b.owner || a.tag !== b.tag) return false;
+    case "list": case "tuple":
+      if (a.items.length !== b.items.length) return false;
+      for (let i = 0; i < a.items.length; ++i) {
+        if (!equalSync(a.items[i], b.items[i])) return false;
+      }
+      return true;
+    default: return null; // fall back to generator equal for map/set
+  }
+}
+
 function field(at, recv, name) {
   const v = contents(recv);
-  if (v.k === "record" || v.k === "class") return v.fields.get(name);
+  if (v.k === "record" || v.k === "class") return v.fields[name];
   if (v.k === "failure") {
     if (name === "primary") return v.message;
     if (name === "suppressed") return list(v.suppressed.map(([s]) => s));
@@ -611,7 +936,18 @@ function stringOp(at, op, args) {
       }
     case "len": return BigInt(length(a));
     case "byte_at": return BigInt(a.data[index(at, length(a), b)]);
-    case "push_byte": appendBytes(a, Uint8Array.of(asByte(at, b))); break;
+    case "push_byte": {
+      const bv = asByte(at, b);
+      const used = a.used;
+      if (used >= a.data.length) {
+        const buf = new Uint8Array(Math.max(used + 1, 16, 2 * a.data.length));
+        buf.set(a.data);
+        a.data = buf;
+      }
+      a.data[used] = bv;
+      a.used = used + 1;
+      break;
+    }
     case "set_byte": {
       const value = asByte(at, c);
       a.data[index(at, a.used, b)] = value;
@@ -951,11 +1287,84 @@ function* resumeInstruction(iterator, step) {
   return step.value;
 }
 
+const OP_OTHER = 0;
+const OP_LIT = 1;
+const OP_CONST_GET = 2;
+const OP_UNARY = 3;
+const OP_BIN_INT_ADD = 4;
+const OP_BIN_INT_SUB = 5;
+const OP_BIN_INT_MUL = 6;
+const OP_BIN_DIV = 7;
+const OP_BIN_REM = 8;
+const OP_BIN_BIT_AND = 9;
+const OP_BIN_BIT_OR = 10;
+const OP_BIN_BIT_XOR = 11;
+const OP_BIN_SHL = 12;
+const OP_BIN_SHR = 13;
+const OP_BIN_USHR = 14;
+const OP_BIN_LT = 15;
+const OP_BIN_LE = 16;
+const OP_BIN_GT = 17;
+const OP_BIN_GE = 18;
+const OP_BIN_EQ = 19;
+const OP_BIN_NE = 20;
+const OP_BIN_OTHER = 21;
+const OP_INT_WRAP_ADD = 22;
+const OP_INT_WRAP_SUB = 23;
+const OP_INT_WRAP_MUL = 24;
+const OP_INT_WRAP_SHL = 25;
+const OP_INT_WRAP_SHR = 26;
+const OP_INT_WRAP_USHR = 27;
+const OP_INT_TO_FLOAT = 28;
+const OP_INT_TO_INT = 29;
+const OP_INT_TO_BITS = 30;
+const OP_INT_OTHER = 31;
+const OP_TUPLE_MAKE = 32;
+const OP_TUPLE_GET = 33;
+const OP_CONSTRUCT = 34;
+const OP_FIELD_GET = 35;
+const OP_FIELD_SET = 36;
+const OP_COPY = 37;
+const OP_VARIANT = 38;
+const OP_TAG_IS = 39;
+const OP_LIST_MAKE = 40;
+const OP_INDEX = 41;
+const OP_COLL_NEW = 42;
+const OP_COLL_PUSH = 43;
+const OP_COLL_POP = 44;
+const OP_COLL_SET = 45;
+const OP_COLL_GET_LIST = 46;
+const OP_COLL_BYTE_AT = 47;
+const OP_COLL_LEN = 48;
+const OP_COLL_PUSH_BYTE = 49;
+const OP_COLL_SET_BYTE = 50;
+const OP_BUILDER_NEW = 51;
+const OP_BUILDER_FREEZE = 52;
+const OP_SLICE_BORROW = 53;
+const OP_STRING_OP = 54;
+const OP_CELL_NEW = 55;
+const OP_CELL_GET = 56;
+const OP_CELL_SET = 57;
+const OP_CLOSURE_MAKE = 58;
+const OP_CALL_DIRECT = 59;
+const OP_REF_EQ = 60;
+const OP_PANIC = 61;
+const OP_TRACE = 62;
+const OP_RECOVER_ENTER = 63;
+const OP_RECOVER_EXIT = 64;
+const OP_SIMD_OP = 65;
+const OP_EVIDENCE_MAKE = 66;
+const OP_DEFER_PUSH = 67;
+const NEED_GEN = Symbol("need_gen");
+
 class Runtime {
   constructor(options) {
     this.maxDepth = options.maxCallDepth ?? 4096;
-    this.frames = new Map();
-    this.nextId = 0;
+    this.frames = [];
+    this.frameCount = 0;
+    this.nextId = 1;
+    this.syncDepth = 0;
+    this.edgeTmp = [];
     this.scheduler = new Scheduler();
     this.constants = new Map();
     this.active = new Set();
@@ -975,6 +1384,17 @@ class Runtime {
     this.liveStdin = options.liveStdin === true && this.stdinSource == null;
     if (this.liveStdin) this.stdinSource = new Uint8Array();
     this.stdinPos = 0;
+    this.scratchBuffer = null;
+    this.scratch = null;
+    this.fastBase = 0;
+    this.fastEnd = 0;
+    this.fastReady = false;
+    this.fastBuf = null;
+    this.fastU8 = null;
+    this.fastI32 = null;
+    this.fastI64 = null;
+    this.fastF64 = null;
+    this.fastActive = false;
   }
 
   closeFileLocks() {}
@@ -1060,28 +1480,51 @@ class Runtime {
 
   async load(bytes) {
     const frames = this.frames;
+    const edgeTmp = this.edgeTmp;
     const imports = {
-      pc: id => frames.get(id).pc,
-      op: (id, pc) => this.op(frames.get(id), pc),
-      truth: (id, slot) => Number(frames.get(id).slots[slot]),
+      pc: id => frames[id].pc,
+      op: (id, pc) => this.op(frames[id], pc),
+      truth: (id, slot) => Number(frames[id].slots[slot]),
       tag(id, slot, i) {
-        const f = frames.get(id);
+        const f = frames[id];
         if (i < 0 || i >= f.fn.tags.length) invalid("tag index out of bounds");
         return Number(f.slots[slot].tag === f.fn.tags[i]);
       },
       edge(id, i) {
-        const f = frames.get(id);
+        const f = frames[id];
         if (i < 0 || i >= f.fn.edges.length) invalid("edge index out of bounds");
-        const [dst, src] = f.fn.edges[i];
-        if (dst.length !== src.length) invalid("edge arity mismatch");
-        const values = src.map(slot => f.slots[slot]);
-        dst.forEach((slot, j) => { f.slots[slot] = values[j]; });
+        const pair = f.fn.edges[i];
+        const dst = pair[0], src = pair[1];
+        const n = dst.length;
+        if (n !== src.length) invalid("edge arity mismatch");
+        const slots = f.slots;
+        if (n === 1) {
+          slots[dst[0]] = slots[src[0]];
+        } else if (n === 2) {
+          const v0 = slots[src[0]], v1 = slots[src[1]];
+          slots[dst[0]] = v0;
+          slots[dst[1]] = v1;
+        } else if (n === 3) {
+          const v0 = slots[src[0]], v1 = slots[src[1]], v2 = slots[src[2]];
+          slots[dst[0]] = v0;
+          slots[dst[1]] = v1;
+          slots[dst[2]] = v2;
+        } else {
+          for (let j = 0; j < n; j++) edgeTmp[j] = slots[src[j]];
+          for (let j = 0; j < n; j++) slots[dst[j]] = edgeTmp[j];
+        }
       },
       finish(id, slot) {
-        const f = frames.get(id);
+        const f = frames[id];
         f.result = f.slots[slot];
       },
-      tick: id => this.tick(frames.get(id)),
+      tick: id => {
+        const f = frames[id];
+        const budget = f.budget;
+        if (budget && budget.steps-- === 0) {
+          diagnostic("E_CTFE", "constant evaluation step budget exceeded", "initializer", f.at);
+        }
+      },
     };
     const { instance } = await WebAssembly.instantiate(bytes, { keel_rt: imports });
     const exports = instance.exports;
@@ -1123,6 +1566,14 @@ class Runtime {
       }
       return { source: metadata.sources[src], start, stop, line, col };
     });
+    this.schemas = new Map(metadata.schemas.map(entry => {
+      if (!Array.isArray(entry) || entry.length !== 3) throw new Error("invalid Keel WASM metadata");
+      const [name, kind, fields] = entry;
+      if (typeof name !== "string" || (kind !== "record" && kind !== "class" && kind !== "enum") || !Array.isArray(fields)) {
+        throw new Error("invalid Keel WASM metadata");
+      }
+      return [name, { name, kind, fields }];
+    }));
     const tableLen = exports.__keel_table.length;
     this.functions = new Map(metadata.functions.map((fn, i) => {
       if (!fn || typeof fn !== "object" || typeof fn.name !== "string" ||
@@ -1141,19 +1592,190 @@ class Runtime {
             !Number.isInteger(dst) || dst < 0 || !Array.isArray(args)) {
           throw new Error("Keel WASM metadata site index out of bounds");
         }
-        return { op, imm, ty, dst, args, at: spans[at], next: pc + 1 };
+        return { op, imm, ty, dst, args, at: spans[at], next: pc + 1, opId: OP_OTHER, aux: null };
       });
-      return [fn.name, { ...fn, sites, step }];
-    }));
-    this.schemas = new Map(metadata.schemas.map(entry => {
-      if (!Array.isArray(entry) || entry.length !== 3) throw new Error("invalid Keel WASM metadata");
-      const [name, kind, fields] = entry;
-      if (typeof name !== "string" || (kind !== "record" && kind !== "class" && kind !== "enum") || !Array.isArray(fields)) {
-        throw new Error("invalid Keel WASM metadata");
+      let fastExec = null;
+      if (fn.fast != null) {
+        if (!Array.isArray(fn.fast) || fn.fast.length !== 4) throw new Error("invalid Keel WASM metadata");
+        const [ftIdx, fParams, fRet, fMut] = fn.fast;
+        const fnCount = metadata.functions.length;
+        if (!Number.isInteger(ftIdx) || ftIdx < fnCount || ftIdx >= tableLen ||
+            !Array.isArray(fParams) || fParams.length !== fn.params.length ||
+            (fRet !== "J" && fRet !== "D" && fRet !== "B" && fRet !== "R" && fRet !== "U") ||
+            typeof fMut !== "boolean") {
+          throw new Error("invalid Keel WASM fast metadata");
+        }
+        const fFunc = exports.__keel_table.get(ftIdx);
+        if (typeof fFunc !== "function") throw new Error("invalid Keel WASM fast table entry");
+        let wasmArity = 3; // trailing (depth, arena_ptr, arena_end)
+        const parsedParams = fParams.map(sp => {
+          if (sp === "J") { wasmArity += 1; return { k: 0 }; }
+          if (sp === "D") { wasmArity += 1; return { k: 1 }; }
+          if (sp === "B") { wasmArity += 1; return { k: 2 }; }
+          if (sp === "R") { wasmArity += 1; return { k: 3 }; }
+          if (sp === "U") { wasmArity += 1; return { k: 4 }; }
+          if (sp === "Y") { wasmArity += 2; return { k: 5 }; }
+          if (sp === "LI") { wasmArity += 2; return { k: 6 }; }
+          if (sp === "LF") { wasmArity += 2; return { k: 7 }; }
+          if (typeof sp === "string" && sp.startsWith("LC|")) {
+            const parts = sp.split("|");
+            if (parts.length !== 3) throw new Error("invalid Keel WASM LC spec");
+            const sc = this.schemas.get(parts[1]);
+            const fspec = parts[2];
+            if (!sc || sc.kind !== "class" || sc.fields.length !== fspec.length) {
+              throw new Error("invalid Keel WASM LC schema");
+            }
+            const isF64 = new Array(fspec.length);
+            for (let fi = 0; fi < fspec.length; fi++) {
+              const ch = fspec[fi];
+              if (ch !== "D" && ch !== "J") throw new Error("invalid Keel WASM LC field code");
+              isF64[fi] = ch === "D";
+            }
+            wasmArity += 2;
+            return { k: 8, fields: sc.fields, isF64 };
+          }
+          throw new Error("invalid Keel WASM fast param spec: " + sp);
+        });
+        if (fFunc.length !== wasmArity) throw new Error("invalid Keel WASM fast table arity");
+        fastExec = { fn: fFunc, params: parsedParams, ret: fRet, mutates: fMut };
       }
-      return [name, { kind, fields }];
+      return [fn.name, { ...fn, sites, step, canSuspend: false, fastExec }];
     }));
+    this.fastBase = (this.memory.buffer.byteLength + 7) & ~7;
+    this.fastEnd = this.memory.buffer.byteLength;
     this.initializers = new Map(metadata.consts);
+    this.compileSites();
+  }
+
+  compileSites() {
+    for (const fn of this.functions.values()) {
+      let maySuspend = false;
+      const directCallees = [];
+      for (const site of fn.sites) {
+        if (!site) continue;
+        const { op, imm, ty } = site;
+        switch (op) {
+          case "Literal":
+            site.opId = OP_LIT;
+            site.aux = literal(imm);
+            break;
+          case "Const_get":
+            site.opId = OP_CONST_GET;
+            break;
+          case "Unary":
+            site.opId = OP_UNARY;
+            break;
+          case "Binary":
+            if (imm === "+") site.opId = OP_BIN_INT_ADD;
+            else if (imm === "-") site.opId = OP_BIN_INT_SUB;
+            else if (imm === "*") site.opId = OP_BIN_INT_MUL;
+            else if (imm === "/") site.opId = OP_BIN_DIV;
+            else if (imm === "%") site.opId = OP_BIN_REM;
+            else if (imm === "&") site.opId = OP_BIN_BIT_AND;
+            else if (imm === "|") site.opId = OP_BIN_BIT_OR;
+            else if (imm === "^") site.opId = OP_BIN_BIT_XOR;
+            else if (imm === "<<") site.opId = OP_BIN_SHL;
+            else if (imm === ">>") site.opId = OP_BIN_SHR;
+            else if (imm === ">>>") site.opId = OP_BIN_USHR;
+            else if (imm === "<") site.opId = OP_BIN_LT;
+            else if (imm === "<=") site.opId = OP_BIN_LE;
+            else if (imm === ">") site.opId = OP_BIN_GT;
+            else if (imm === ">=") site.opId = OP_BIN_GE;
+            else if (imm === "==") site.opId = OP_BIN_EQ;
+            else if (imm === "!=") site.opId = OP_BIN_NE;
+            else site.opId = OP_BIN_OTHER;
+            break;
+          case "Int_op":
+            if (imm === "wrapping_add") site.opId = OP_INT_WRAP_ADD;
+            else if (imm === "wrapping_sub") site.opId = OP_INT_WRAP_SUB;
+            else if (imm === "wrapping_mul") site.opId = OP_INT_WRAP_MUL;
+            else if (imm === "wrapping_shl") site.opId = OP_INT_WRAP_SHL;
+            else if (imm === "wrapping_shr") site.opId = OP_INT_WRAP_SHR;
+            else if (imm === "wrapping_ushr") site.opId = OP_INT_WRAP_USHR;
+            else if (imm === "to_float") site.opId = OP_INT_TO_FLOAT;
+            else if (imm === "to_int") site.opId = OP_INT_TO_INT;
+            else if (imm === "to_bits") site.opId = OP_INT_TO_BITS;
+            else site.opId = OP_INT_OTHER;
+            break;
+          case "Tuple_make": site.opId = OP_TUPLE_MAKE; break;
+          case "Tuple_get": case "Payload": site.opId = OP_TUPLE_GET; break;
+          case "Construct":
+            site.opId = OP_CONSTRUCT;
+            site.aux = this.schemas.get(imm);
+            break;
+          case "Field_get": site.opId = OP_FIELD_GET; break;
+          case "Field_set": site.opId = OP_FIELD_SET; break;
+          case "Copy": site.opId = OP_COPY; break;
+          case "Variant": site.opId = OP_VARIANT; break;
+          case "Tag_is": site.opId = OP_TAG_IS; break;
+          case "List_make": site.opId = OP_LIST_MAKE; break;
+          case "Index": site.opId = OP_INDEX; break;
+          case "Collection_new": site.opId = OP_COLL_NEW; break;
+          case "Collection_op": case "Builder_op":
+            if (imm === "push") site.opId = OP_COLL_PUSH;
+            else if (imm === "pop") site.opId = OP_COLL_POP;
+            else if (imm === "set") site.opId = OP_COLL_SET;
+            else if (imm === "byte_at") site.opId = OP_COLL_BYTE_AT;
+            else if (imm === "len") site.opId = OP_COLL_LEN;
+            else if (imm === "push_byte") site.opId = OP_COLL_PUSH_BYTE;
+            else if (imm === "set_byte") site.opId = OP_COLL_SET_BYTE;
+            else if (imm === "get") { site.opId = OP_COLL_GET_LIST; maySuspend = true; }
+            else if (imm === "map" || imm === "for_each" || imm === "insert" || imm === "remove" || imm === "contains") {
+              maySuspend = true;
+            }
+            break;
+          case "Builder_new":
+            site.opId = OP_BUILDER_NEW;
+            site.aux = ty.slice("Scoped_mut:".length);
+            break;
+          case "Builder_freeze": site.opId = OP_BUILDER_FREEZE; break;
+          case "Slice_borrow": site.opId = OP_SLICE_BORROW; break;
+          case "String_op": case "Slice_op": site.opId = OP_STRING_OP; break;
+          case "Cell_new": site.opId = OP_CELL_NEW; break;
+          case "Cell_get": site.opId = OP_CELL_GET; break;
+          case "Cell_set": site.opId = OP_CELL_SET; break;
+          case "Closure_make": site.opId = OP_CLOSURE_MAKE; break;
+          case "Call_direct": {
+            site.opId = OP_CALL_DIRECT;
+            const target = this.functions.get(imm);
+            site.aux = target ?? null;
+            if (target) directCallees.push(target);
+            else maySuspend = true;
+            break;
+          }
+          case "Evidence_make": site.opId = OP_EVIDENCE_MAKE; break;
+          case "Ref_eq": site.opId = OP_REF_EQ; break;
+          case "Panic": site.opId = OP_PANIC; break;
+          case "Trace": site.opId = OP_TRACE; break;
+          case "Recover_enter": site.opId = OP_RECOVER_ENTER; break;
+          case "Recover_exit": site.opId = OP_RECOVER_EXIT; break;
+          case "Simd_op": site.opId = OP_SIMD_OP; break;
+          case "Defer_push":
+            site.opId = OP_DEFER_PUSH;
+            maySuspend = true;
+            break;
+          default:
+            maySuspend = true;
+            break;
+        }
+      }
+      fn.canSuspend = maySuspend;
+      fn.directCallees = directCallees;
+    }
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const fn of this.functions.values()) {
+        if (fn.canSuspend) continue;
+        for (const callee of fn.directCallees) {
+          if (callee.canSuspend) {
+            fn.canSuspend = true;
+            changed = true;
+            break;
+          }
+        }
+      }
+    }
   }
 
   tick(frame) {
@@ -1163,15 +1785,516 @@ class Runtime {
     }
   }
 
+  ensureFastMem(minBytes) {
+    if (!this.fastReady) {
+      const targetPages = Math.max(256, Math.ceil((minBytes + 65535) / 65536));
+      try {
+        this.memory.grow(targetPages);
+        this.fastEnd = this.memory.buffer.byteLength;
+        this.fastReady = true;
+      } catch {
+        return false;
+      }
+    } else if (this.fastBase + minBytes > this.fastEnd) {
+      const needPages = Math.ceil((this.fastBase + minBytes - this.fastEnd) / 65536) + 64;
+      try {
+        this.memory.grow(needPages);
+        this.fastEnd = this.memory.buffer.byteLength;
+      } catch {
+        return false;
+      }
+    }
+    if (this.fastBuf !== this.memory.buffer) {
+      const buf = this.memory.buffer;
+      this.fastBuf = buf;
+      this.fastU8 = new Uint8Array(buf);
+      this.fastI32 = new Int32Array(buf);
+      this.fastI64 = new BigInt64Array(buf);
+      this.fastF64 = new Float64Array(buf);
+      this.scratchBuffer = buf;
+      this.scratch = new Int32Array(buf, 0, 8);
+    }
+    return true;
+  }
+
+  tryCallFast(fe, args, depth) {
+    if (this.fastActive) return FAST_DEOPT_SENTINEL;
+    const ps = fe.params;
+    let extraBytes = 64;
+    let seenObjs = null;
+    for (let i = 0; i < ps.length; i++) {
+      const p = ps[i];
+      if (p.k === 5) extraBytes += ((args[i].data.length + 7) & ~7);
+      else if (p.k === 6 || p.k === 7) extraBytes += args[i].items.length * 8;
+      else if (p.k === 8) {
+        const items = args[i].items;
+        if (fe.mutates && items.length > 1) {
+          if (!seenObjs) seenObjs = new Set();
+          for (let j = 0; j < items.length; j++) {
+            if (seenObjs.has(items[j])) return FAST_DEOPT_SENTINEL;
+            seenObjs.add(items[j]);
+          }
+        }
+        extraBytes += items.length * p.fields.length * 8;
+      }
+    }
+    if (!this.ensureFastMem(extraBytes + 65536)) return FAST_DEOPT_SENTINEL;
+    let cur = this.fastBase;
+    const wasmArgs = [];
+    let writebacks = null;
+    const u8 = this.fastU8;
+    const i64 = this.fastI64;
+    const f64 = this.fastF64;
+    for (let i = 0; i < ps.length; i++) {
+      const p = ps[i];
+      const a = args[i];
+      switch (p.k) {
+        case 0: wasmArgs.push(a); break;
+        case 1: wasmArgs.push(a); break;
+        case 2: wasmArgs.push(a ? 1 : 0); break;
+        case 3: wasmArgs.push(a.value); break;
+        case 4: wasmArgs.push(0); break;
+        case 5: {
+          const raw = a.data;
+          const ptr = cur;
+          u8.set(raw, ptr);
+          cur = (ptr + raw.length + 7) & ~7;
+          wasmArgs.push(ptr, raw.length);
+          break;
+        }
+        case 6: {
+          const items = a.items;
+          const ptr = cur;
+          let off = ptr >> 3;
+          for (let j = 0; j < items.length; j++) i64[off + j] = items[j];
+          cur = ptr + items.length * 8;
+          wasmArgs.push(ptr, items.length);
+          break;
+        }
+        case 7: {
+          const items = a.items;
+          const ptr = cur;
+          let off = ptr >> 3;
+          for (let j = 0; j < items.length; j++) f64[off + j] = items[j];
+          cur = ptr + items.length * 8;
+          wasmArgs.push(ptr, items.length);
+          break;
+        }
+        case 8: {
+          const items = a.items;
+          const fields = p.fields;
+          const isF64 = p.isF64;
+          const nf = fields.length;
+          const ptr = cur;
+          let off = ptr >> 3;
+          for (let j = 0; j < items.length; j++) {
+            const fs = items[j].fields;
+            for (let k = 0; k < nf; k++) {
+              if (isF64[k]) f64[off++] = fs[fields[k]];
+              else i64[off++] = fs[fields[k]];
+            }
+          }
+          cur = ptr + items.length * nf * 8;
+          wasmArgs.push(ptr, items.length);
+          if (fe.mutates) {
+            if (!writebacks) writebacks = [];
+            writebacks.push([items, ptr, fields, isF64]);
+          }
+          break;
+        }
+      }
+    }
+    const arenaPtr = (cur + 7) & ~7;
+    wasmArgs.push(depth, arenaPtr, this.fastEnd);
+    this.fastI32[7] = 0;
+    this.fastActive = true;
+    let raw;
+    try {
+      raw = fe.fn(...wasmArgs);
+    } finally {
+      this.fastActive = false;
+    }
+    if (this.fastI32[7] !== 0) {
+      this.fastI32[7] = 0;
+      return FAST_DEOPT_SENTINEL;
+    }
+    if (writebacks) {
+      for (let wi = 0; wi < writebacks.length; wi++) {
+        const [items, ptr, fields, isF64] = writebacks[wi];
+        const nf = fields.length;
+        let off = ptr >> 3;
+        for (let j = 0; j < items.length; j++) {
+          const fs = items[j].fields;
+          for (let k = 0; k < nf; k++) {
+            fs[fields[k]] = isF64[k] ? f64[off++] : i64[off++];
+          }
+        }
+      }
+    }
+    switch (fe.ret) {
+      case "J": return raw;
+      case "D": return raw;
+      case "B": return raw !== 0;
+      case "R": return { k: "rune", value: raw };
+      case "U": return unit;
+      default: return FAST_DEOPT_SENTINEL;
+    }
+  }
+
+  callSync(task, budget, depth, at, fn, args, nargs) {
+    if (depth > (budget ? 64 : this.maxDepth)) {
+      if (budget) diagnostic("E_CTFE", "constant evaluation call depth budget exceeded", "initializer", at);
+      throw new Panic("stack overflow", at);
+    }
+    if (nargs !== fn.params.length) diagnostic("E_RUNTIME", "wrong number of arguments for " + fn.name, "call", at);
+    if (!budget && fn.fastExec && depth < 256) {
+      const fastRes = this.tryCallFast(fn.fastExec, args, depth);
+      if (fastRes !== FAST_DEOPT_SENTINEL) return fastRes;
+    }
+    const id = this.nextId++;
+    const slots = [];
+    const params = fn.params;
+    for (let i = 0; i < nargs; i++) slots[params[i]] = args[i];
+    const f = { fn, task, budget, depth, at, slots, pc: fn.entry, guards: [], pending: null, failure: null, result: undefined };
+    this.frames[id] = f;
+    this.frameCount++;
+    this.syncDepth++;
+    try {
+      for (;;) {
+        const status = fn.step(id);
+        if (status === DONE) return f.result;
+        if (!f.failure || (status !== SUSPENDED && status !== PANICKED)) {
+          throw new Error("Keel ABI: step status does not match frame state");
+        }
+        let failure = f.failure;
+        f.failure = null;
+        while (f.guards.length) {
+          const guard = f.guards.pop();
+          if (guard.handler) {
+            f.pc = guard.handler[0];
+            f.slots[guard.handler[1]] = failure;
+            failure = null;
+            break;
+          }
+        }
+        if (failure) throw failure;
+      }
+    } finally {
+      this.syncDepth--;
+      this.frames[id] = undefined;
+      this.frameCount--;
+      if (this.frameCount === 0) {
+        this.frames.length = 0;
+        this.nextId = 1;
+      }
+    }
+  }
+
+  execSyncOp(frame, site, scratch) {
+    const slots = frame.slots;
+    const sargs = site.args;
+    const n = sargs.length;
+    const a = n > 0 ? slots[scratch[0]] : undefined;
+    const b = n > 1 ? slots[scratch[1]] : undefined;
+    const c = n > 2 ? slots[scratch[2]] : undefined;
+    const at = site.at;
+    switch (site.opId) {
+      case OP_LIT: return site.aux;
+      case OP_CONST_GET: {
+        const name = site.imm;
+        if (this.constants.has(name)) return this.constants.get(name);
+        return NEED_GEN;
+      }
+      case OP_UNARY: {
+        const imm = site.imm;
+        if (imm === "!") return !a;
+        if (imm === "~") return ~a;
+        if (imm === "-") return typeof a === "number" ? -a : intResult(at, null, -a);
+        return invalid(imm);
+      }
+      case OP_BIN_INT_ADD:
+        if (typeof a === "bigint") {
+          const r = a + b;
+          if (r < I64_MIN || r > I64_MAX) throw new Panic("integer overflow", at);
+          return r;
+        }
+        return a + b;
+      case OP_BIN_INT_SUB:
+        if (typeof a === "bigint") {
+          const r = a - b;
+          if (r < I64_MIN || r > I64_MAX) throw new Panic("integer overflow", at);
+          return r;
+        }
+        return a - b;
+      case OP_BIN_INT_MUL:
+        if (typeof a === "bigint") {
+          const r = a * b;
+          if (r < I64_MIN || r > I64_MAX) throw new Panic("integer overflow", at);
+          return r;
+        }
+        return a * b;
+      case OP_BIN_DIV:
+        if (typeof a === "bigint") {
+          if (b === 0n) throw new Panic("division by zero", at);
+          const r = a / b;
+          if (r < I64_MIN || r > I64_MAX) throw new Panic("integer overflow", at);
+          return r;
+        }
+        return a / b;
+      case OP_BIN_REM:
+        if (typeof a === "bigint") {
+          if (b === 0n) throw new Panic("division by zero", at);
+          const r = a % b;
+          if (r < I64_MIN || r > I64_MAX) throw new Panic("integer overflow", at);
+          return r;
+        }
+        return a % b;
+      case OP_BIN_BIT_AND: return a & b;
+      case OP_BIN_BIT_OR: return a | b;
+      case OP_BIN_BIT_XOR: return a ^ b;
+      case OP_BIN_SHL:
+        if (b < 0n || b > 63n) throw new Panic("shift count out of range", at);
+        return BigInt.asIntN(64, a << b);
+      case OP_BIN_SHR:
+        if (b < 0n || b > 63n) throw new Panic("shift count out of range", at);
+        return BigInt.asIntN(64, a >> b);
+      case OP_BIN_USHR:
+        if (b < 0n || b > 63n) throw new Panic("shift count out of range", at);
+        return BigInt.asIntN(64, BigInt.asUintN(64, a) >> b);
+      case OP_BIN_LT:
+        if (typeof a === "bigint" || typeof a === "number") return a < b;
+        return binary(at, "<", a, b);
+      case OP_BIN_LE:
+        if (typeof a === "bigint" || typeof a === "number") return a <= b;
+        return binary(at, "<=", a, b);
+      case OP_BIN_GT:
+        if (typeof a === "bigint" || typeof a === "number") return a > b;
+        return binary(at, ">", a, b);
+      case OP_BIN_GE:
+        if (typeof a === "bigint" || typeof a === "number") return a >= b;
+        return binary(at, ">=", a, b);
+      case OP_BIN_EQ: {
+        const eq = equalSync(a, b);
+        return eq === null ? NEED_GEN : eq;
+      }
+      case OP_BIN_NE: {
+        const eq = equalSync(a, b);
+        return eq === null ? NEED_GEN : !eq;
+      }
+      case OP_BIN_OTHER: return binary(at, site.imm, a, b);
+      case OP_INT_WRAP_ADD: return BigInt.asIntN(64, a + b);
+      case OP_INT_WRAP_SUB: return BigInt.asIntN(64, a - b);
+      case OP_INT_WRAP_MUL: return BigInt.asIntN(64, a * b);
+      case OP_INT_WRAP_SHL: return BigInt.asIntN(64, a << (b & 63n));
+      case OP_INT_WRAP_SHR: return BigInt.asIntN(64, a >> (b & 63n));
+      case OP_INT_WRAP_USHR: return BigInt.asIntN(64, BigInt.asUintN(64, a) >> (b & 63n));
+      case OP_INT_TO_FLOAT: return Number(a);
+      case OP_INT_TO_INT:
+        if (!(a >= -(2 ** 63) && a < 2 ** 63)) throw new Panic("float to int out of range", at);
+        return BigInt(Math.trunc(a));
+      case OP_INT_TO_BITS: return floatBits64(a);
+      case OP_INT_OTHER: return numberMember(at, site.imm, a, b);
+      case OP_TUPLE_GET: return a.items[site.imm];
+      case OP_CONSTRUCT: {
+        const schema = site.aux;
+        const fs = schema.fields;
+        const fields = Object.create(null);
+        for (let i = 0; i < fs.length; i++) {
+          fields[fs[i]] = slots[i < 8 ? scratch[i] : sargs[i]];
+        }
+        return { k: schema.kind, owner: schema.name, schema, fields };
+      }
+      case OP_FIELD_GET: return field(at, a, site.imm);
+      case OP_FIELD_SET:
+        if (a.k === "class") a.fields[site.imm] = b;
+        else {
+          const record = contents(a);
+          const fields = Object.assign(Object.create(null), record.fields);
+          fields[site.imm] = b;
+          a.value = { k: record.k, owner: record.owner, schema: record.schema, fields };
+        }
+        return unit;
+      case OP_COPY: {
+        const fields = Object.assign(Object.create(null), a.fields);
+        const keys = site.imm;
+        for (let i = 0; i < keys.length; i++) {
+          const idx = i + 1;
+          fields[keys[i]] = slots[idx < 8 ? scratch[idx] : sargs[idx]];
+        }
+        return { k: a.k, owner: a.owner, schema: a.schema, fields };
+      }
+      case OP_VARIANT: {
+        const items = new Array(n);
+        for (let i = 0; i < n; i++) items[i] = slots[i < 8 ? scratch[i] : sargs[i]];
+        return variant(site.imm[0], site.imm[1], items);
+      }
+      case OP_TAG_IS: return a.tag === site.imm;
+      case OP_TUPLE_MAKE: {
+        const items = new Array(n);
+        for (let i = 0; i < n; i++) items[i] = slots[i < 8 ? scratch[i] : sargs[i]];
+        return tuple(items);
+      }
+      case OP_LIST_MAKE: {
+        const items = new Array(n);
+        for (let i = 0; i < n; i++) items[i] = slots[i < 8 ? scratch[i] : sargs[i]];
+        return list(items);
+      }
+      case OP_INDEX: {
+        const v = contents(a);
+        if (typeof b === "bigint") {
+          if (v.k === "list") {
+            const len = v.items.length;
+            if (b < 0n || b >= len) throw new Panic("index out of bounds", at);
+            return v.items[Number(b)];
+          }
+          const len = v.data.length;
+          if (b < 0n || b >= len) throw new Panic("index out of bounds", at);
+          return BigInt(v.data[Number(b)]);
+        }
+        if (b.k === "range") return slice(at, v, b, false);
+        const i = index(at, length(v), b);
+        return v.k === "list" ? v.items[i] : BigInt(v.data[i]);
+      }
+      case OP_COLL_NEW: return newCollection(site.ty);
+      case OP_COLL_PUSH: {
+        const v = contents(a);
+        v.items.push(b);
+        if (a.k === "mutable") ++a.version;
+        return unit;
+      }
+      case OP_COLL_POP: {
+        const v = contents(a);
+        if (v.items.length === 0) return none;
+        const r = some(v.items.pop());
+        if (a.k === "mutable") ++a.version;
+        return r;
+      }
+      case OP_COLL_SET: {
+        const v = contents(a);
+        const len = v.items.length;
+        if (b < 0n || b >= len) throw new Panic("index out of bounds", at);
+        v.items[Number(b)] = c;
+        if (a.k === "mutable") ++a.version;
+        return unit;
+      }
+      case OP_COLL_GET_LIST: {
+        const v = contents(a);
+        if (v.k === "list") {
+          return b >= 0n && b < v.items.length ? some(v.items[Number(b)]) : none;
+        }
+        return NEED_GEN;
+      }
+      case OP_COLL_BYTE_AT: {
+        const v = contents(a);
+        const len = v.k === "byte_builder" ? v.used : v.data.length;
+        if (b < 0n || b >= len) throw new Panic("index out of bounds", at);
+        return BigInt(v.data[Number(b)]);
+      }
+      case OP_COLL_LEN: return BigInt(length(contents(a)));
+      case OP_COLL_PUSH_BYTE: {
+        const v = contents(a);
+        const bv = asByte(at, b);
+        const used = v.used;
+        if (used >= v.data.length) {
+          const buf = new Uint8Array(Math.max(used + 1, 16, 2 * v.data.length));
+          buf.set(v.data);
+          v.data = buf;
+        }
+        v.data[used] = bv;
+        v.used = used + 1;
+        return unit;
+      }
+      case OP_COLL_SET_BYTE: {
+        const v = contents(a);
+        const bv = asByte(at, c);
+        if (b < 0n || b >= v.used) throw new Panic("index out of bounds", at);
+        v.data[Number(b)] = bv;
+        return unit;
+      }
+      case OP_BUILDER_NEW: {
+        const target = site.aux;
+        const value = a ?? (target === "Bytes" ? { k: "byte_builder", data: new Uint8Array(), used: 0 } : newCollection(target));
+        return { k: "builder", value };
+      }
+      case OP_BUILDER_FREEZE: {
+        const value = contents(a);
+        a.value = undefined;
+        return value.k === "byte_builder" ? bytes(byteView(value)) : value;
+      }
+      case OP_SLICE_BORROW: return slice(at, contents(a), b, true);
+      case OP_STRING_OP: {
+        const args = new Array(n);
+        for (let i = 0; i < n; i++) args[i] = slots[i < 8 ? scratch[i] : sargs[i]];
+        return stringOp(at, site.imm, args);
+      }
+      case OP_CELL_NEW: return { k: "cell", value: a };
+      case OP_CELL_GET: return a.value;
+      case OP_CELL_SET: a.value = b; return unit;
+      case OP_CLOSURE_MAKE: {
+        const args = new Array(n);
+        for (let i = 0; i < n; i++) args[i] = slots[i < 8 ? scratch[i] : sargs[i]];
+        return closure(site.imm, args);
+      }
+      case OP_CALL_DIRECT: {
+        const callee = site.aux;
+        if (!callee || callee.canSuspend || this.syncDepth >= 160) return NEED_GEN;
+        const args = new Array(n);
+        for (let i = 0; i < n; i++) args[i] = slots[i < 8 ? scratch[i] : sargs[i]];
+        return this.callSync(frame.task, frame.budget, frame.depth + 1, at, callee, args, n);
+      }
+      case OP_EVIDENCE_MAKE: {
+        const args = new Array(n);
+        for (let i = 0; i < n; i++) args[i] = slots[i < 8 ? scratch[i] : sargs[i]];
+        return { k: "evidence", name: site.imm, deps: args };
+      }
+      case OP_REF_EQ: return a === b;
+      case OP_PANIC: throw new Panic(a, at);
+      case OP_TRACE: if (!frame.budget) this.trace.push(a); return unit;
+      case OP_RECOVER_ENTER: frame.guards.push({ handler: site.imm }); return unit;
+      case OP_RECOVER_EXIT: frame.guards.pop(); return unit;
+      case OP_DEFER_PUSH: frame.guards.push({ cleanup: a }); return unit;
+      case OP_SIMD_OP: {
+        const args = new Array(n);
+        for (let i = 0; i < n; i++) args[i] = slots[i < 8 ? scratch[i] : sargs[i]];
+        return simdOp(at, site.imm, args);
+      }
+      default: return NEED_GEN;
+    }
+  }
+
   op(frame, pc) {
     if (pc < 0 || pc >= frame.fn.sites.length) invalid("op pc out of bounds");
     const site = frame.fn.sites[pc];
     if (!site) invalid("op at terminator");
     frame.pc = site.next;
     frame.at = site.at;
-    this.tick(frame);
-    const scratch = new DataView(this.memory.buffer, 0, 32);
-    const args = site.args.map((slot, i) => frame.slots[i < 8 ? scratch.getInt32(4 * i, true) : slot]);
+    const budget = frame.budget;
+    if (budget && budget.steps-- === 0) {
+      diagnostic("E_CTFE", "constant evaluation step budget exceeded", "initializer", frame.at);
+    }
+    if (this.scratchBuffer !== this.memory.buffer) {
+      this.scratchBuffer = this.memory.buffer;
+      this.scratch = new Int32Array(this.memory.buffer, 0, 8);
+    }
+    const scratch = this.scratch;
+    if (site.opId !== OP_OTHER) {
+      try {
+        const res = this.execSyncOp(frame, site, scratch);
+        if (res !== NEED_GEN) {
+          frame.slots[site.dst] = res;
+          return CONTINUE;
+        }
+      } catch (error) {
+        if (!(error instanceof Panic)) throw error;
+        frame.failure = error;
+        return frame.guards.length ? SUSPENDED : PANICKED;
+      }
+    }
+    const sargs = site.args;
+    const args = new Array(sargs.length);
+    for (let i = 0; i < sargs.length; i++) {
+      args[i] = frame.slots[i < 8 ? scratch[i] : sargs[i]];
+    }
     const iterator = this.instruction(frame, site, args);
     try {
       const step = iterator.next();
@@ -1196,10 +2319,18 @@ class Runtime {
     const fn = this.functions.get(name);
     if (!fn) diagnostic("E_RUNTIME", "unknown function " + name, "call", at);
     if (args.length !== fn.params.length) diagnostic("E_RUNTIME", "wrong number of arguments for " + name, "call", at);
+    if (!budget && fn.fastExec && depth < 256) {
+      const fastRes = this.tryCallFast(fn.fastExec, args, depth);
+      if (fastRes !== FAST_DEOPT_SENTINEL) return fastRes;
+    }
+    if (!fn.canSuspend && this.syncDepth < 160) {
+      return this.callSync(task, budget, depth, at, fn, args, args.length);
+    }
     const id = this.nextId++;
     const f = { fn, task, budget, depth, at, slots: [], pc: fn.entry, guards: [], pending: null, failure: null };
     fn.params.forEach((slot, i) => { f.slots[slot] = args[i]; });
-    this.frames.set(id, f);
+    this.frames[id] = f;
+    this.frameCount++;
     try {
       for (;;) {
         const status = fn.step(id);
@@ -1240,8 +2371,12 @@ class Runtime {
         if (failure) throw failure;
       }
     } finally {
-      this.frames.delete(id);
-      if (this.frames.size === 0) this.nextId = 1;
+      this.frames[id] = undefined;
+      this.frameCount--;
+      if (this.frameCount === 0) {
+        this.frames.length = 0;
+        this.nextId = 1;
+      }
     }
   }
 
@@ -1647,25 +2782,31 @@ class Runtime {
         return err("unsupported");
       }
       case "Int_op": return numberMember(at, imm, a, b);
+      case "Simd_op": return simdOp(at, imm, args);
       case "String_op": case "Slice_op": return stringOp(at, imm, args);
       case "Tuple_make": return tuple(args);
       case "Tuple_get": case "Payload": return a.items[imm];
       case "Construct": {
         const schema = this.schemas.get(imm);
-        return { k: schema.kind, owner: imm, fields: new Map(schema.fields.map((n, i) => [n, args[i]])) };
+        const fs = schema.fields;
+        const fields = Object.create(null);
+        for (let i = 0; i < fs.length; i++) fields[fs[i]] = args[i];
+        return { k: schema.kind, owner: imm, schema, fields };
       }
       case "Field_get": return field(at, a, imm);
       case "Field_set":
-        if (a.k === "class") a.fields.set(imm, b);
+        if (a.k === "class") a.fields[imm] = b;
         else {
           const record = contents(a);
-          a.value = { ...record, fields: new Map(record.fields).set(imm, b) };
+          const fields = Object.assign(Object.create(null), record.fields);
+          fields[imm] = b;
+          a.value = { k: record.k, owner: record.owner, schema: record.schema, fields };
         }
         return unit;
       case "Copy": {
-        const fields = new Map(a.fields);
-        imm.forEach((key, i) => fields.set(key, args[i + 1]));
-        return { ...a, fields };
+        const fields = Object.assign(Object.create(null), a.fields);
+        for (let i = 0; i < imm.length; i++) fields[imm[i]] = args[i + 1];
+        return { k: a.k, owner: a.owner, schema: a.schema, fields };
       }
       case "Variant": return variant(imm[0], imm[1], args);
       case "Tag_is": return a.tag === imm;
@@ -1885,7 +3026,8 @@ export async function createKeelInstance(wasmBytes, manifest, options = {}) {
     throw e;
   } finally {
     rt.scheduler.ready = new Fifo();
-    rt.frames.clear();
+    rt.frames.length = 0;
+    rt.frameCount = 0;
     rt.nextId = 1;
   }
 
@@ -1965,7 +3107,7 @@ export async function createKeelInstance(wasmBytes, manifest, options = {}) {
         throw e;
       } finally {
         rt.scheduler.ready = new Fifo();
-        rt.frames.clear();
+        rt.frames.length = 0;
         rt.nextId = 1;
       }
     };
@@ -1975,7 +3117,7 @@ export async function createKeelInstance(wasmBytes, manifest, options = {}) {
   api.dispose = () => {
     disposed = true;
     rt.closeFileLocks();
-    rt.frames.clear();
+    rt.frames.length = 0;
     rt.scheduler.ready = new Fifo();
   };
   return Object.freeze(api);
