@@ -1,6 +1,6 @@
 ---
 title: Ecosystem, Downloads & Proofs
-description: Download Keel v1.2.0 prebuilt archives, inspect the 58 mechanized Rocq/Iris/VST proofs, and explore the single-responsibility ecosystem repositories.
+description: Download Keel v1.2.0 prebuilt archives, inspect the 59 mechanized Rocq/Iris/VST proofs, and explore the single-responsibility ecosystem repositories.
 nav: Ecosystem
 order: 3
 ---
@@ -15,11 +15,11 @@ order: 3
 
 - **Native ABI v2** — inline bump-pointer nursery and unboxed numeric arrays.
 - **128-bit portable SIMD** — stable cross-platform vector intrinsics.
-- **Wave 1+2 performance optimizations** across all 4 compilation targets.
-- **Cargo-style plugins** — `keel install`, `keel --list`, and `keel fmt` / `lsp` / `lint` tool routing.
+- **Wave 1–4 performance optimizations** across all 4 compilation targets (unlocking workloads `10`/`11` across Native, JVM JDK 21 / API 34, .NET 10/11 CoreCLR, and WASM).
+- **Cargo-style plugins** — `keel install`, `keel --list`, and `keel fmt` / `lsp` / `lint` tool routing with inherited stdio (`KEEL_HOST_INHERIT_STDIO=1`).
 - **Parallel compilation** — `-j` / `--jobs` over a deterministic DAG-wave schedule.
 - **Experimental JVM & .NET CLR backends**, alongside Native LLVM and WebAssembly.
-- **58 machine-checked proofs** (`Admitted = 0`) under Rocq/Iris/CompCert/VST.
+- **59 machine-checked proofs** (`Admitted = 0`) under Rocq/Iris/CompCert/VST.
 
 ## Prebuilt v1.2.0 Archives
 
@@ -48,9 +48,9 @@ KEEL_REQUIRE_Z3=1 python3 scripts/test_self_hosted.py --keel target/bootstrap/ke
 
 ## Package Managers
 
-Keel tools ship through the official `homebrew-tap`, `scoop-bucket`, and `keel-aur` feeds — each now packages `keel`, `keel-fmt`, `keel-lsp`, and `keel-lint`.
+Keel Core (`keel`) ships through the official `homebrew-tap`, `scoop-bucket`, and `keel-aur` feeds. Official plugins (`keel-fmt`, `keel-lsp`, `keel-lint`) install directly via `keel install --git https://github.com/keellang/keel-<tool>`.
 
-## 58 Machine-Checked Proofs (`Admitted = 0`)
+## 59 Machine-Checked Proofs (`Admitted = 0`)
 
 Keel’s formal verification suite lives in [`proofs/`](https://github.com/keellang/keel/tree/main/proofs) and runs under Rocq 9.1.1, Iris 4.5.0, CompCert 3.17, and VST 3.2beta:
 
