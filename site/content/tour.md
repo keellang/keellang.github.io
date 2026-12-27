@@ -1,6 +1,6 @@
 ---
 title: Language Tour
-description: A quiet walkthrough of Keel v1.2.0 — five strictly orthogonal axes, uniform scoped laws, explicit effects, opaque boundaries, and single-lowering Verified IR.
+description: A quiet walkthrough of Keel v1.4.0 (Waves 7–13) — five strictly orthogonal axes, uniform scoped laws, explicit effects, Wave 12 comprehensions, #[cfg], #[derive], std.optics, std.lazy, and single-lowering Verified IR.
 nav: Tour
 order: 2
 ---
@@ -9,7 +9,7 @@ order: 2
 <article class="container prose">
 <!-- /raw -->
 
-# A Quiet Tour of Keel v1.2.0
+# A Quiet Tour of Keel v1.4.0 (Waves 7–13)
 
 > Simplicity is not the absence of rigor; it is removing every second mechanism that tries to do the same job.
 
@@ -40,7 +40,7 @@ Instead of a lattice of overlapping marker traits, Keel uses one linear two-pred
 
 ## 3. Single Effect Row & Structured Concurrency
 
-Observable effects live in one row `/ {IO, Async, Mut, e}`. Pure `/ {}` functions forbid blocking I/O, async suspension, and shared `Mut` writes while still permitting local `let mut` and `scoped mut` builders.
+Observable effects live in one row `/ {IO, Async, Mut, e}`. Pure `/ {}` functions forbid blocking I/O, async suspension, and shared `Mut` writes while still permitting local `let mut` and scoped mut builders.
 
 ```keel
 import package std
@@ -67,9 +67,43 @@ pub fn parse(s: String) -> Result[NonEmpty, String] / {} =
 
 ## 5. Single-Lowering Verified IR
 
-Checked code lowers **once** into Verified SSA IR (`Ir_validate.verify`). Constant evaluation (CTFE), the reference evaluator, the WebAssembly 1.0 backend, and the Native LLVM backend all consume the same sealed representation — and pure `/ {}` optimizations can be translation-validated live via Z3 (`--verify-opt`).
+Checked code lowers **once** into Verified SSA IR (`Ir_validate.verify`). Constant evaluation (CTFE), the reference evaluator, the WebAssembly 1.0 backend, the Native LLVM backend, and the experimental JVM and .NET CLR backends all consume the same sealed representation — and pure `/ {}` optimizations can be translation-validated live via Z3 (`--verify-opt`).
 
-- Try any snippet interactively in the [Browser Playground](./playground/).
+## 6. Wave 12 Ergonomics: Comprehensions, `#[cfg]`, `#[derive]`, `std.optics` & `std.lazy`
+
+Wave 12 adds zero-new-axis surface sugar and two functional `std` modules on top of the 5-Axis Core:
+
+- **List & map comprehensions** — support ranges (`0..<n`, `1..n`), tuple destructuring, nested `for` clauses, and short-circuiting `if` filters (keeping last value on duplicate map keys).
+- **`#[cfg(...)]` conditional compilation** — filter declarations by `os`, `arch`, `target`, `feature`, `test`, and `all(...)` / `any(...)` / `not(...)` combinators (for example `#[cfg(all(os = "linux", not(feature = "disabled_feat")))]`).
+- **`#[derive(Eq, Hashable, Show, Lenses)]`** — generate structural equality, hashing, string formatting, and immutable `get_<field>` / `set_<field>` / `modify_<field>` lens methods for records (`Eq`, `Hashable`, `Show` on enums).
+- **`std.optics`** — composable pure `Lens[S, A]`, `Optional[S, A]`, and `Prism[S, A]` with built-ins (`tuple2_first`, `list_at`, `map_at`, `option_some`, `result_ok`, `result_err`).
+- **`std.lazy`** — single-evaluation memoized `Lazy[T]` thunks and pure `/ {}` immutable lazy streams `Seq[T]` (`seq_range`, `seq_from`, `seq_iterate`, `seq_unfold`).
+
+```keel
+#[derive(Eq, Hashable, Show, Lenses)]
+record Point(x: Int, y: Int)
+
+#[cfg(os = "linux")]
+fn host_tag() -> String / {} = "linux"
+
+#[cfg(not(os = "linux"))]
+fn host_tag() -> String / {} = "other"
+
+pub fn wave12_demo() -> (List[Int], Map[Int, Int], Point) / {} {
+  let evens = [x * x for x in 0..<6 if x % 2 == 0]
+  let table = { x: x * x for x in 1..4 }
+  let moved = Point(3, 4).set_x(10).modify_y(v => v * 3)
+  (evens, table, moved)
+}
+```
+
+## 7. Bundled `std` & Pure-Keel `packages/`
+
+With Waves 11–13, `std` exports **20 modules** from `std.lib` (adding `str`, `fmt`, `math`, `rand`, `time`, `codec`, `algo`, `url`, `optics`, and `lazy`), complemented by **5 zero-FFI workspace packages** (`keel_json`, `keel_crypto`, `keel_regex`, `keel_toml`, `keel_csv`).
+
+- Explore full APIs and downloads in [Ecosystem, Std & Packages](./ecosystem.html).
+- Inspect the 3-OS performance matrix in [Wave 10 Benchmarks](./benchmarks.html).
+- Try core language snippets interactively in the [Browser Playground](./playground/).
 - Read the complete [Language Specification](https://github.com/keellang/keel/blob/main/docs/spec.md).
 
 <!-- raw -->
