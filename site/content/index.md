@@ -19,8 +19,8 @@ order: 1
         <strong>0.950× C</strong> (Win) / <strong>0.919× C</strong> (Linux) /
         <strong>1.007× C</strong> (macOS), 20 bundled <code>std</code> modules, list/map
         comprehensions, <code>#[cfg]</code> and <code>#[derive]</code>, and 5 pure-Keel
-        <code>packages/</code> — self-hosted to a byte-identical fixed point across Windows,
-        macOS, and Linux.
+        <code>packages/</code> — self-hosted with per-host byte-identical
+        <code>stage2 == stage3</code> convergence on Windows, macOS, and Linux.
       </p>
       <div class="hero-actions">
         <a class="btn btn-primary" href="#playground">Try in Playground</a>
@@ -87,7 +87,7 @@ pub fn sum_even(xs: List[Int]) -> Int / {} {
     </div>
     <div class="ledger-item">
       <div class="ledger-value">0% OCaml</div>
-      <div class="ledger-label">3-stage fixed point identical on Win · Mac · Linux</div>
+      <div class="ledger-label">Per-host stage2 == stage3 fixed point (Win · Mac · Linux)</div>
     </div>
   </div>
 </section>
@@ -153,7 +153,7 @@ pub fn sum_even(xs: List[Int]) -> Int / {} {
       <article class="axis-card">
         <span class="axis-num">WAVES 7–10</span>
         <h3>Performance, Arena &amp; Guards</h3>
-        <p>Wave 10 verified <strong>621/621</strong> runnable rows (0 checksum mismatches) across 3 OSes, shipping <code>KEEL_GC_POLICY=arena</code>, <code>scoped fn</code> stack-arena closures, <code>lint_guards.py</code> (<code>LG-001</code>–<code>LG-019</code>), ASan/UBSan/TSan CI, and <strong>64/64</strong> mechanized proofs.</p>
+        <p>Wave 10 verified <strong>621/623</strong> runnable rows (0 Keel failures, 0 checksum mismatches) across 3 OSes, shipping <code>KEEL_GC_POLICY=arena</code>, <code>scoped fn</code> stack-arena closures, <code>lint_guards.py</code> (<code>LG-001</code>–<code>LG-019</code>), ASan/UBSan/TSan CI, and <strong>64/64</strong> mechanized proofs.</p>
       </article>
       <article class="axis-card">
         <span class="axis-num">WAVE 11</span>

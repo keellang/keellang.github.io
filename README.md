@@ -4,7 +4,7 @@ Official website and interactive browser Playground for the **[Keel](https://git
 
 ## Keel v1.4.0 & Waves 7–13 (`main @ 3f4b244`)
 
-- **Wave 10 3-OS Benchmarks (`01–17`, `keellang/keel @ 00850b9`)**: `621/621` runnable rows OK with `0` checksum mismatches across all Keel backends. Keel Native hits **`0.950× C`** on Windows (7800X3D), **`0.919× C`** on Linux (i7-12700H), and **`1.007× C`** on macOS (M4 Pro) — beating Rust (`0.898×` / `0.821×` / `0.926×`) on all three OSes.
+- **Wave 10 3-OS Benchmarks (`01–18`, `keellang/keel @ 00850b9`)**: `621/623` runnable rows OK (`0` Keel failures, `0` checksum mismatches across all Keel backends). On `01–17`, Keel Native hits **`0.950× C`** on Windows (7800X3D), **`0.919× C`** on Linux (i7-12700H), and **`1.007× C`** on macOS (M4 Pro) — beating Rust (`0.898×` / `0.821×` / `0.926×`) on all three OSes.
 - **Native ABI v2, 128-bit SIMD & Arena GC**: inline bump-pointer nursery, unboxed numeric arrays, opt-in `KEEL_GC_POLICY=arena`, `scoped fn` stack-arena closures, `RoBounds` loop proofs, and `freeze_to_string` fusion.
 - **Wave 11 & Wave 12 `std` (20 modules)**: adds `str`, `fmt`, `math`, `rand`, `time`, `codec`, `algo`, `url`, `optics`, and `lazy` alongside the core 10 modules, all re-exported from `std.lib`.
 - **Wave 12 Syntax**: list and map comprehensions, `#[cfg(...)]` conditional compilation, and `#[derive(Eq, Hashable, Show, Lenses)]`.
