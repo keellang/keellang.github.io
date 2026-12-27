@@ -1,6 +1,6 @@
 ---
 title: Quiet Precision in Five Axes
-description: Keel v1.2.0 — a GC-first, statically typed, 5-axis orthogonal programming language with a zero-OCaml self-hosted compiler (LLVM + WASM), Native ABI v2, 128-bit portable SIMD, deterministic parallel compilation, experimental JVM &amp; .NET CLR backends, and 58 mechanized Rocq/Iris/VST proofs.
+description: Keel v1.4.0 (Waves 7–13 @ 3f4b244) — a GC-first, statically typed, 5-axis orthogonal programming language with a zero-OCaml self-hosted compiler (LLVM, WASM, experimental JVM & CLR), Wave 10 3-OS benchmarks (0.919×–1.007× C), 20 bundled std modules, comprehensions, #[cfg], #[derive], 5 pure-Keel packages, and 64 mechanized Rocq/Iris/CompCert/VST proofs.
 nav: Home
 order: 1
 ---
@@ -9,21 +9,23 @@ order: 1
 <section class="hero">
   <div class="container hero-grid">
     <div>
-      <p class="eyebrow">Keel Programming Language · v1.2.0</p>
-      <h1>Five orthogonal axes.<br />Zero OCaml.<br />Fifty-eight proofs.</h1>
+      <p class="eyebrow">Keel Programming Language · v1.4.0 · Waves 7–13</p>
+      <h1>Five orthogonal axes.<br />Zero OCaml.<br />Sixty-four proofs.</h1>
       <p class="hero-lead">
         Keel is a GC-first, statically typed, immutable-by-default programming language designed
-        to eliminate overlapping mechanisms. v1.2.0 ships Native ABI v2 (inline bump-pointer
-        nursery, unboxed numeric arrays), 128-bit portable SIMD, Wave 1+2 performance
-        optimizations, Cargo-style plugins (`keel install`, `keel --list`, `keel fmt`/`lsp`/`lint`),
-        deterministic `-j` DAG-wave parallel compilation, and experimental JVM &amp; .NET CLR
-        backends. One verified SSA pipeline compiles to Native LLVM and WebAssembly, self-hosted
-        to a byte-identical fixed point across Windows, macOS, and Linux.
+        to eliminate overlapping mechanisms. Latest <code>v1.4.0</code> plus Waves 7–13
+        (<code>main @ 3f4b244</code>) ship Native ABI v2, 128-bit portable SIMD, opt-in
+        <code>KEEL_GC_POLICY=arena</code>, Wave 10 3-OS Native <code>01–17</code> geomeans of
+        <strong>0.950× C</strong> (Win) / <strong>0.919× C</strong> (Linux) /
+        <strong>1.007× C</strong> (macOS), 20 bundled <code>std</code> modules, list/map
+        comprehensions, <code>#[cfg]</code> and <code>#[derive]</code>, and 5 pure-Keel
+        <code>packages/</code> — self-hosted to a byte-identical fixed point across Windows,
+        macOS, and Linux.
       </p>
       <div class="hero-actions">
         <a class="btn btn-primary" href="#playground">Try in Playground</a>
-        <a class="btn btn-secondary" href="https://github.com/keellang/keel/releases/tag/v1.2.0">Download v1.2.0</a>
-        <a class="btn btn-quiet" href="./tour.html">Read the 5-Axis Tour →</a>
+        <a class="btn btn-secondary" href="https://github.com/keellang/keel/releases/tag/v1.4.0">Download v1.4.0</a>
+        <a class="btn btn-quiet" href="./benchmarks.html">Wave 10 Benchmarks →</a>
       </div>
     </div>
 
@@ -40,28 +42,26 @@ order: 1
       <div class="ink-tablet" aria-label="Keel example program">
         <div class="ink-tablet-bar">
           <span>vault.keel</span>
-          <span class="ink-tablet-tag">Core v1.2 · / {}</span>
+          <span class="ink-tablet-tag">Core v1.4 · / {}</span>
         </div>
 <!-- /raw -->
 
 ```keel
-pub opaque record Positive(value: Int) {
-  pub fn inc(self) -> Positive / {} =
-    self.copy(value = self.value + 1)
-  pub fn raw(self) -> Int / {} = self.value
-}
+#[derive(Eq, Hashable, Show, Lenses)]
+pub record Point(x: Int, y: Int)
+
+pub fn even_squares(xs: List[Int]) -> List[Int] / {} =
+  [x * x for x in xs if x % 2 == 0]
 
 pub fn positive(n: Int)
-    -> Result[Positive, String] / {} =
-  if n > 0 { .Ok(Positive(n)) }
+    -> Result[Int, String] / {} =
+  if n > 0 { .Ok(n) }
   else { .Err("non-positive") }
 
 pub fn sum_even(xs: List[Int]) -> Int / {} {
-  let evens = List[Int].build { out =>
-    xs.for_each(x =>
-      if x % 2 == 0 { out.push(x) })
-  }
-  evens |> (ys => ys.fold(0, (a, x) => a + x))
+  let mut acc = 0
+  even_squares(xs).for_each(x => { acc = acc + x })
+  acc
 }
 ```
 
@@ -71,23 +71,23 @@ pub fn sum_even(xs: List[Int]) -> Int / {} {
   </div>
 </section>
 
-<section class="ledger-strip" aria-label="Verified v1.2.0 metrics">
+<section class="ledger-strip" aria-label="Verified v1.4.0 and Wave 7-13 metrics">
   <div class="container ledger-grid">
     <div class="ledger-item">
-      <div class="ledger-value">58 / 58</div>
+      <div class="ledger-value">64 / 64</div>
       <div class="ledger-label">Rocq 9.1 · Iris 4.5 · VST theorems (0 Admitted)</div>
+    </div>
+    <div class="ledger-item">
+      <div class="ledger-value">0.919–1.007× C</div>
+      <div class="ledger-label">Wave 10 Native 01–17 geomean (Linux · Win · Mac)</div>
+    </div>
+    <div class="ledger-item">
+      <div class="ledger-value">20 std · 5 pkgs</div>
+      <div class="ledger-label">Wave 11–13 pure-Keel modules &amp; workspace packages</div>
     </div>
     <div class="ledger-item">
       <div class="ledger-value">0% OCaml</div>
       <div class="ledger-label">3-stage fixed point identical on Win · Mac · Linux</div>
-    </div>
-    <div class="ledger-item">
-      <div class="ledger-value">ABI v2</div>
-      <div class="ledger-label">Inline bump-pointer nursery &amp; unboxed numeric arrays · 128-bit portable SIMD</div>
-    </div>
-    <div class="ledger-item">
-      <div class="ledger-value">5 Axes</div>
-      <div class="ledger-label">Linear Data ⊂ Sendable · 3 Uniform Laws of scoped</div>
     </div>
   </div>
 </section>
@@ -127,7 +127,7 @@ pub fn sum_even(xs: List[Int]) -> Int / {} {
       <article class="axis-card">
         <span class="axis-num">AXIS 05</span>
         <h3>Execution &amp; Meta</h3>
-        <p>Bounded CTFE <code>const</code> and a single-lowering Semantic Verified SSA IR (<code>pub opaque enum Verified</code>) with Z3-validated pure optimizations targeting Native LLVM and WebAssembly.</p>
+        <p>Bounded CTFE <code>const</code>, <code>#[cfg(...)]</code> / <code>#[derive(...)]</code>, and a single-lowering Semantic Verified SSA IR (<code>pub opaque enum Verified</code>) with Z3-validated pure optimizations targeting LLVM, WASM, JVM, and CLR.</p>
       </article>
       <article class="axis-card axis-card-ethos">
         <span class="axis-num">RESTRAINT</span>
@@ -138,13 +138,49 @@ pub fn sum_even(xs: List[Int]) -> Int / {} {
   </div>
 </section>
 
-<section class="band band-tinted" id="playground">
+<section class="band band-tinted" id="waves">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">Waves 7–13 · main @ 3f4b244</p>
+        <h2>Recent milestones (v1.4.0 &amp; Waves 7–13)</h2>
+        <p>Hardened verification, cross-OS performance parity, a broader bundled <code>std</code>, ergonomic surface sugar, and zero-FFI core packages.</p>
+      </div>
+      <a href="./benchmarks.html">View full Wave 10 data →</a>
+    </div>
+
+    <div class="axes-list">
+      <article class="axis-card">
+        <span class="axis-num">WAVES 7–10</span>
+        <h3>Performance, Arena &amp; Guards</h3>
+        <p>Wave 10 verified <strong>621/621</strong> runnable rows (0 checksum mismatches) across 3 OSes, shipping <code>KEEL_GC_POLICY=arena</code>, <code>scoped fn</code> stack-arena closures, <code>lint_guards.py</code> (<code>LG-001</code>–<code>LG-019</code>), ASan/UBSan/TSan CI, and <strong>64/64</strong> mechanized proofs.</p>
+      </article>
+      <article class="axis-card">
+        <span class="axis-num">WAVE 11</span>
+        <h3>Expanded <code>std</code> (20 Modules)</h3>
+        <p>Added pure-Keel <code>std.str</code>, <code>std.fmt</code>, <code>std.math</code>, <code>std.rand</code>, <code>std.time</code>, <code>std.codec</code>, <code>std.algo</code>, and <code>std.url</code> — alongside Wave 12 <code>std.optics</code> and <code>std.lazy</code>, all re-exported from <code>std.lib</code>.</p>
+      </article>
+      <article class="axis-card">
+        <span class="axis-num">WAVE 12</span>
+        <h3>Surface Ergonomics</h3>
+        <p>List and map comprehensions (<code>[x * x for x in xs if ...]</code>, <code>{k: v for ...}</code>), <code>#[cfg(...)]</code> conditional compilation, and <code>#[derive(Eq, Hashable, Show, Lenses)]</code> — desugaring cleanly onto the 5-Axis Core.</p>
+      </article>
+      <article class="axis-card">
+        <span class="axis-num">WAVE 13</span>
+        <h3>Pure-Keel <code>packages/</code></h3>
+        <p>Five zero-FFI workspace packages inside <code>keellang/keel</code>: <code>keel_json</code> (RFC 8259 + Pointer), <code>keel_crypto</code> (SHA-256/HMAC/PBKDF2/BLAKE2b), <code>keel_regex</code> (linear-time PikeVM), <code>keel_toml</code> (TOML 1.0), and <code>keel_csv</code> (RFC 4180 CSV/TSV).</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="playground">
   <div class="container">
     <div class="section-head">
       <div>
         <p class="eyebrow">Live Compiler · wasm32-wasip1</p>
-        <h2>Run Keel v1.2.0 right in your browser</h2>
-        <p>Compiled locally in a Web Worker by Keel’s own self-hosted compiler (<code>keel_compiler.wasm</code>) — zero server execution, 15 interactive examples, REPL, and live IR / LLVM / WAT / AST inspection.</p>
+        <h2>Try Keel right in your browser</h2>
+        <p>Compiled locally in a Web Worker by Keel’s own self-hosted compiler (<code>keel_compiler.wasm</code> from <code>keel-playground v1.0.0</code>) — zero server execution, 15 interactive examples, REPL, and live IR / LLVM / WAT / AST inspection.</p>
       </div>
       <a href="./playground/" target="_blank" rel="noopener">Open full-screen Playground ↗</a>
     </div>
@@ -153,27 +189,28 @@ pub fn sum_even(xs: List[Int]) -> Int / {} {
       <div class="playground-chrome">
         <span class="playground-chrome-title">
           <span class="dot-seiji" aria-hidden="true"></span>
-          <span>keel 1.2.0 · self-hosted wasm32-wasip1 · client-only sandbox</span>
+          <span>keel-playground v1.0.0 · self-hosted wasm32-wasip1 · client-only sandbox</span>
         </span>
         <a href="./playground/">Full viewport ↗</a>
       </div>
       <iframe
         class="playground-frame"
         src="./playground/index.html"
-        title="Keel v1.2.0 Interactive Browser Playground"
+        title="Keel Interactive Browser Playground"
         loading="lazy"
       ></iframe>
     </div>
   </div>
 </section>
 
-<section class="band" id="ecosystem">
+<section class="band band-tinted" id="ecosystem">
   <div class="container">
     <div class="section-head">
       <div>
         <p class="eyebrow">Repositories</p>
         <h2>Core compiler &amp; focused ecosystem</h2>
-        <p>Core stays lean — language, compiler, runtime, formal proofs, and bundled <code>std</code> — while formatter, LSP, linter, Playground, and packaging live in dedicated single-responsibility repositories.</p>`n        <p class="eco-map">The wider map includes <code>keel-web</code>, <code>keel-contract</code>, <code>keel-ssg</code>, <code>keel-benchmarks</code> (11 workloads × 3 OSes), and package feeds <code>homebrew-tap</code>, <code>scoop-bucket</code>, and <code>keel-aur</code>.</p>
+        <p>Core stays lean — language, compiler, runtime, formal proofs, bundled <code>std</code> (20 modules), and 5 pure-Keel <code>packages/</code> — while formatter, LSP, linter, Playground, and packaging live in dedicated single-responsibility repositories.</p>
+        <p class="eco-map">The wider map includes <code>keel-web</code>, <code>keel-contract</code>, <code>keel-ssg</code>, <code>keel-benchmarks</code> (19 workloads × 3 OSes), and package feeds <code>homebrew-tap</code>, <code>scoop-bucket</code>, and <code>keel-aur</code>.</p>
       </div>
       <a href="./ecosystem.html">Downloads &amp; verification details →</a>
     </div>
@@ -182,28 +219,28 @@ pub fn sum_even(xs: List[Int]) -> Int / {} {
       <a class="eco-card" href="https://github.com/keellang/keel">
         <div class="eco-card-top">
           <span class="eco-name">keellang/keel</span>
-          <span class="eco-tag">v1.2.0</span>
+          <span class="eco-tag">v1.4.0</span>
         </div>
-        <p class="eco-desc">Core language, self-hosted compiler, Native ABI v2 runtime with 128-bit SIMD, experimental JVM &amp; CLR backends, bundled <code>std</code>, and 58 Rocq/Iris/VST proofs.</p>
+        <p class="eco-desc">Core language, self-hosted compiler, Native ABI v2 runtime with 128-bit SIMD &amp; opt-in arena GC, JVM &amp; CLR backends, 20 <code>std</code> modules, 5 <code>packages/</code>, and 64 Rocq/Iris/VST proofs.</p>
       </a>
       <a class="eco-card" href="https://github.com/keellang/keel-fmt">
         <div class="eco-card-top">
           <span class="eco-name">keellang/keel-fmt</span>
-          <span class="eco-tag">v0.1.0</span>
+          <span class="eco-tag">v1.0.0</span>
         </div>
         <p class="eco-desc">Official source formatter (<code>keel fmt</code>), shipped as its own single-responsibility repository.</p>
       </a>
       <a class="eco-card" href="https://github.com/keellang/keel-lsp">
         <div class="eco-card-top">
           <span class="eco-name">keellang/keel-lsp</span>
-          <span class="eco-tag">v0.1.0</span>
+          <span class="eco-tag">v1.0.0</span>
         </div>
         <p class="eco-desc">Official Language Server (<code>keel lsp</code> / <code>keel-lsp</code>) with incremental diagnostics and navigation.</p>
       </a>
       <a class="eco-card" href="https://github.com/keellang/keel-lint">
         <div class="eco-card-top">
           <span class="eco-name">keellang/keel-lint</span>
-          <span class="eco-tag">v0.1.0</span>
+          <span class="eco-tag">v1.0.0</span>
         </div>
         <p class="eco-desc">Official linter (<code>keel lint</code>) with idiom and correctness rules for Keel codebases.</p>
       </a>
@@ -225,7 +262,7 @@ pub fn sum_even(xs: List[Int]) -> Int / {} {
   </div>
 </section>
 
-<section class="band band-tinted" id="identity">
+<section class="band" id="identity">
   <div class="container">
     <div class="section-head">
       <div>

@@ -712,6 +712,36 @@ button:focus-visible {
   margin: 0 auto;
 }
 
+.prose-wide {
+  max-width: 100%;
+}
+
+.prose-wide p,
+.prose-wide ul {
+  max-width: 78ch;
+}
+
+.prose-wide table {
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.prose-wide th,
+.prose-wide td {
+  padding: 8px 10px;
+  white-space: nowrap;
+}
+
+.prose-wide td:first-child,
+.prose-wide th:first-child {
+  white-space: nowrap;
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 .prose h1 {
   margin: 0 0 16px;
   font-family: var(--font-serif);

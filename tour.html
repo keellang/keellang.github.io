@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Language Tour — Keel</title>
-    <meta name="description" content="A quiet walkthrough of Keel v1.2.0 — five strictly orthogonal axes, uniform scoped laws, explicit effects, opaque boundaries, and single-lowering Verified IR." />
+    <meta name="description" content="A quiet walkthrough of Keel v1.4.0 (Waves 7–13) — five strictly orthogonal axes, uniform scoped laws, explicit effects, Wave 12 comprehensions, #[cfg], #[derive], std.optics, std.lazy, and single-lowering Verified IR." />
     <link rel="icon" type="image/svg+xml" href="./assets/logo.svg" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
@@ -20,12 +20,13 @@
             <path d="M36 78 H60" stroke="#c45d3e" stroke-width="4" stroke-linecap="round" />
           </svg>
           <span class="brand-wordmark">Keel</span>
-          <span class="hanko-seal" title="Stable Release">v1.2.0</span>
+          <span class="hanko-seal" title="Latest Release · main @ 3f4b244">v1.4.0</span>
         </a>
 
         <nav class="site-nav" aria-label="Primary navigation">
         <a href="./" class="nav-link">Home</a>
         <a href="tour.html" class="nav-link is-active">Tour</a>
+        <a href="benchmarks.html" class="nav-link">Benchmarks</a>
         <a href="ecosystem.html" class="nav-link">Ecosystem</a>
         <a href="./playground/" class="nav-link">Playground</a>
         <a href="https://github.com/keellang/keel" class="nav-link nav-external">GitHub</a>
@@ -35,7 +36,7 @@
 
     <main class="site-main">
       <article class="container prose">
-<h1 id="a-quiet-tour-of-keel-v1-2-0">A Quiet Tour of Keel v1.2.0</h1>
+<h1 id="a-quiet-tour-of-keel-v1-4-0-waves-713">A Quiet Tour of Keel v1.4.0 (Waves 7–13)</h1>
 <blockquote><p>Simplicity is not the absence of rigor; it is removing every second mechanism that tries to do the same job.</p></blockquote>
 <p>Keel separates language semantics into <strong>five orthogonal axes</strong>. Every feature lives on one axis, and every rule applies uniformly across all types without special-case container exceptions.</p>
 <h2 id="1-immutable-values-scoped-builders">1. Immutable Values &amp; Scoped Builders</h2>
@@ -50,7 +51,7 @@
 <p>Instead of a lattice of overlapping marker traits, Keel uses one linear two-predicate chain:</p>
 <div class="table-wrap"><table><thead><tr><th>Predicate</th><th>Meaning</th><th>Examples</th></tr></thead><tbody><tr><td><code>Data</code></td><td>Deeply immutable, value-comparable, safe for CTFE &amp; parallel reads</td><td><code>Int</code>, <code>String</code>, <code>Bytes</code>, immutable <code>record</code>/<code>enum</code> of <code>Data</code></td></tr><tr><td><code>Sendable</code></td><td>Safe to transfer across tasks via <code>Channel[T]</code> or <code>async.scope</code></td><td>All <code>Data</code>, <code>Atomic[T]</code>, <code>Mutex[T]</code>, <code>Channel[T]</code>, <code>Sendable fn</code></td></tr><tr><td>Any Type</td><td>General storable types including thread-local mutable <code>class</code></td><td><code>class</code>, <code>MutList[T]</code>, closures capturing local <code>Mut</code></td></tr></tbody></table></div>
 <h2 id="3-single-effect-row-structured-concurrency">3. Single Effect Row &amp; Structured Concurrency</h2>
-<p>Observable effects live in one row <code>/ {IO, Async, Mut, e}</code>. Pure <code>/ {}</code> functions forbid blocking I/O, async suspension, and shared <code>Mut</code> writes while still permitting local <code>let mut</code> and <code>scoped mut</code> builders.</p>
+<p>Observable effects live in one row <code>/ {IO, Async, Mut, e}</code>. Pure <code>/ {}</code> functions forbid blocking I/O, async suspension, and shared <code>Mut</code> writes while still permitting local <code>let mut</code> and scoped mut builders.</p>
 <pre><code class="language-keel"><span class="tok-kw">import</span> <span class="tok-kw">package</span> std
 
 <span class="tok-kw">pub</span> <span class="tok-kw">fn</span> greet(name: <span class="tok-ty">String</span>) <span class="tok-op">-&gt;</span> <span class="tok-ty">Result</span>[<span class="tok-ty">Unit</span>, <span class="tok-ty">String</span>] / <span class="tok-ty">IO</span> {
@@ -66,8 +67,28 @@
 <span class="tok-kw">pub</span> <span class="tok-kw">fn</span> parse(s: <span class="tok-ty">String</span>) <span class="tok-op">-&gt;</span> <span class="tok-ty">Result</span>[<span class="tok-ty">NonEmpty</span>, <span class="tok-ty">String</span>] / {} =
   <span class="tok-kw">if</span> s.byte_len() &gt; <span class="tok-num">0</span> { <span class="tok-var">.Ok</span>(<span class="tok-ty">NonEmpty</span>(s)) } <span class="tok-kw">else</span> { <span class="tok-var">.Err</span>(<span class="tok-str">&quot;empty&quot;</span>) }</code></pre>
 <h2 id="5-single-lowering-verified-ir">5. Single-Lowering Verified IR</h2>
-<p>Checked code lowers <strong>once</strong> into Verified SSA IR (<code>Ir_validate.verify</code>). Constant evaluation (CTFE), the reference evaluator, the WebAssembly 1.0 backend, and the Native LLVM backend all consume the same sealed representation — and pure <code>/ {}</code> optimizations can be translation-validated live via Z3 (<code>--verify-opt</code>).</p>
-<ul><li>Try any snippet interactively in the <a href="./playground/">Browser Playground</a>.</li><li>Read the complete <a href="https://github.com/keellang/keel/blob/main/docs/spec.md">Language Specification</a>.</li></ul>
+<p>Checked code lowers <strong>once</strong> into Verified SSA IR (<code>Ir_validate.verify</code>). Constant evaluation (CTFE), the reference evaluator, the WebAssembly 1.0 backend, the Native LLVM backend, and the experimental JVM and .NET CLR backends all consume the same sealed representation — and pure <code>/ {}</code> optimizations can be translation-validated live via Z3 (<code>--verify-opt</code>).</p>
+<h2 id="6-wave-12-ergonomics-comprehensions-cfg-derive-std-optics-std-lazy">6. Wave 12 Ergonomics: Comprehensions, <code>#[cfg]</code>, <code>#[derive]</code>, <code>std.optics</code> &amp; <code>std.lazy</code></h2>
+<p>Wave 12 adds zero-new-axis surface sugar and two functional <code>std</code> modules on top of the 5-Axis Core:</p>
+<ul><li><strong>List &amp; map comprehensions</strong> — support ranges (<code>0..&lt;n</code>, <code>1..n</code>), tuple destructuring, nested <code>for</code> clauses, and short-circuiting <code>if</code> filters (keeping last value on duplicate map keys).</li><li><strong><code>#[cfg(...)]</code> conditional compilation</strong> — filter declarations by <code>os</code>, <code>arch</code>, <code>target</code>, <code>feature</code>, <code>test</code>, and <code>all(...)</code> / <code>any(...)</code> / <code>not(...)</code> combinators (for example <code>#[cfg(all(os = &quot;linux&quot;, not(feature = &quot;disabled_feat&quot;)))]</code>).</li><li><strong><code>#[derive(Eq, Hashable, Show, Lenses)]</code></strong> — generate structural equality, hashing, string formatting, and immutable <code>get_&lt;field&gt;</code> / <code>set_&lt;field&gt;</code> / <code>modify_&lt;field&gt;</code> lens methods for records (<code>Eq</code>, <code>Hashable</code>, <code>Show</code> on enums).</li><li><strong><code>std.optics</code></strong> — composable pure <code>Lens[S, A]</code>, <code>Optional[S, A]</code>, and <code>Prism[S, A]</code> with built-ins (<code>tuple2_first</code>, <code>list_at</code>, <code>map_at</code>, <code>option_some</code>, <code>result_ok</code>, <code>result_err</code>).</li><li><strong><code>std.lazy</code></strong> — single-evaluation memoized <code>Lazy[T]</code> thunks and pure <code>/ {}</code> immutable lazy streams <code>Seq[T]</code> (<code>seq_range</code>, <code>seq_from</code>, <code>seq_iterate</code>, <code>seq_unfold</code>).</li></ul>
+<pre><code class="language-keel">#[derive(<span class="tok-ty">Eq</span>, <span class="tok-ty">Hashable</span>, <span class="tok-ty">Show</span>, <span class="tok-ty">Lenses</span>)]
+<span class="tok-kw">record</span> <span class="tok-ty">Point</span>(x: <span class="tok-ty">Int</span>, y: <span class="tok-ty">Int</span>)
+
+#[cfg(os = <span class="tok-str">&quot;linux&quot;</span>)]
+<span class="tok-kw">fn</span> host_tag() <span class="tok-op">-&gt;</span> <span class="tok-ty">String</span> / {} = <span class="tok-str">&quot;linux&quot;</span>
+
+#[cfg(not(os = <span class="tok-str">&quot;linux&quot;</span>))]
+<span class="tok-kw">fn</span> host_tag() <span class="tok-op">-&gt;</span> <span class="tok-ty">String</span> / {} = <span class="tok-str">&quot;other&quot;</span>
+
+<span class="tok-kw">pub</span> <span class="tok-kw">fn</span> wave12_demo() <span class="tok-op">-&gt;</span> (<span class="tok-ty">List</span>[<span class="tok-ty">Int</span>], <span class="tok-ty">Map</span>[<span class="tok-ty">Int</span>, <span class="tok-ty">Int</span>], <span class="tok-ty">Point</span>) / {} {
+  <span class="tok-kw">let</span> evens = [x * x <span class="tok-kw">for</span> x in <span class="tok-num">0..</span>&lt;<span class="tok-num">6</span> <span class="tok-kw">if</span> x % <span class="tok-num">2</span> == <span class="tok-num">0</span>]
+  <span class="tok-kw">let</span> table = { x: x * x <span class="tok-kw">for</span> x in <span class="tok-num">1..4</span> }
+  <span class="tok-kw">let</span> moved = <span class="tok-ty">Point</span>(<span class="tok-num">3</span>, <span class="tok-num">4</span>).set_x(<span class="tok-num">10</span>).modify_y(v <span class="tok-op">=&gt;</span> v * <span class="tok-num">3</span>)
+  (evens, table, moved)
+}</code></pre>
+<h2 id="7-bundled-std-pure-keel-packages">7. Bundled <code>std</code> &amp; Pure-Keel <code>packages/</code></h2>
+<p>With Waves 11–13, <code>std</code> exports <strong>20 modules</strong> from <code>std.lib</code> (adding <code>str</code>, <code>fmt</code>, <code>math</code>, <code>rand</code>, <code>time</code>, <code>codec</code>, <code>algo</code>, <code>url</code>, <code>optics</code>, and <code>lazy</code>), complemented by <strong>5 zero-FFI workspace packages</strong> (<code>keel_json</code>, <code>keel_crypto</code>, <code>keel_regex</code>, <code>keel_toml</code>, <code>keel_csv</code>).</p>
+<ul><li>Explore full APIs and downloads in <a href="./ecosystem.html">Ecosystem, Std &amp; Packages</a>.</li><li>Inspect the 3-OS performance matrix in <a href="./benchmarks.html">Wave 10 Benchmarks</a>.</li><li>Try core language snippets interactively in the <a href="./playground/">Browser Playground</a>.</li><li>Read the complete <a href="https://github.com/keellang/keel/blob/main/docs/spec.md">Language Specification</a>.</li></ul>
 </article>
     </main>
 
@@ -81,10 +102,10 @@
             <path d="M60 58 L84 90" stroke="#7c9891" stroke-width="7.5" stroke-linecap="round" />
             <path d="M36 78 H60" stroke="#c45d3e" stroke-width="4.5" stroke-linecap="round" />
           </svg>
-          <span>Keel v1.2.0 · MITNC-1.0 License</span>
+          <span>Keel v1.4.0 · MITNC-1.0 License</span>
         </div>
         <div class="footer-meta">
-          <span>Generated by <a href="https://github.com/keellang/keel-ssg">keel-ssg</a>, written and compiled in Keel v1.2.0.</span>
+          <span>Generated by <a href="https://github.com/keellang/keel-ssg">keel-ssg</a>, written and compiled in Keel.</span>
           <span class="sep" aria-hidden="true">·</span>
           <a href="https://github.com/keellang">github.com/keellang</a>
         </div>
