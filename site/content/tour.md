@@ -81,7 +81,7 @@ Wave 12 adds zero-new-axis surface sugar and two functional `std` modules on top
 
 ```keel
 #[derive(Eq, Hashable, Show, Lenses)]
-record Point(x: Int, y: Int)
+pub record Point(x: Int, y: Int)
 
 #[cfg(os = "linux")]
 fn host_tag() -> String / {} = "linux"

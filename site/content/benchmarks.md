@@ -11,7 +11,7 @@ order: 3
 
 # Wave 10 — 3-OS Performance & Arena Verification
 
-> Measured on **`keellang/keel @ 00850b9`** (`keel_dirty: false` on all 3 hosts) with `keel-benchmarks --scale full --keel-vm-reps jit`. **621 / 621** runnable rows OK, **0 checksum mismatches** across all Keel backends on Windows, Linux, and macOS.
+> Measured on **`keellang/keel @ 00850b9`** (`keel_dirty: false` on all 3 hosts) with `keel-benchmarks --scale full --keel-vm-reps jit`. **621 / 623** runnable rows OK (`0` Keel failures; peer `Java 25` timed out and `Node V8` exited 1 on macOS `11_async_heavy`), **0 checksum mismatches** across all Keel backends on Windows, Linux, and macOS.
 
 ## 1. Headline `01–17` Geomean Summary (Wave 8 → Wave 9 → Wave 10)
 
@@ -21,7 +21,7 @@ All ratios are geometric mean warm median wall time relative to **C (`Clang -O3`
 | --- | --- | --- | --- |
 | **Windows (7800X3D)** | **Keel Native** | `0.967× → 0.982× →` **`0.950× C`** *(all-time low)* | vs Rust: `0.855× →` **`0.898×`** |
 | **Windows (7800X3D)** | **Keel JVM** | `1.383× → 1.803× →` **`1.643× C`** | vs Java 25: `1.726× →` **`1.662×`** |
-| **Windows (7800X3D)** | **Keel WASM (V8)** | `4.856× → 6.114× →` **`5.349× C`** | vs Node V8: `0.848× →` **`0.805×`** *(all-time low)* |
+| **Windows (7800X3D)** | **Keel WASM (V8)** | `4.856× → 6.114× →` **`5.349× C`** | vs Node V8: `0.848× →` **`0.805×`** |
 | **Windows (7800X3D)** | **Keel CLR** | `1.437× → 1.793× →` **`1.548× C`** | vs .NET 11: `1.118× →` **`1.027×`** |
 | **Linux (i7-12700H)** | **Keel Native** | `0.939× → 0.925× →` **`0.919× C`** *(all-time low)* | vs Rust: `0.836× →` **`0.821×`** *(all-time low)* |
 | **Linux (i7-12700H)** | **Keel JVM** | `1.478× → 1.431× →` **`1.485× C`** | vs Java 25: `1.437× →` **`1.449×`** |
@@ -138,7 +138,7 @@ Tooling: Apple Clang 21.0.0, Rust 1.100.1, Go 1.27.5, OpenJDK 25.0.5.1, .NET 11.
 
 ## 4. 3-OS Bootstrap Convergence (`00850b9`)
 
-All 3 hosts bootstrapped cleanly from archived Wave 5 seeds with bit-exact `stage2.ll == stage3.ll` and `68` compiled JVM `.class` files (`javac --release 21 -g:none`). Linux and macOS produce byte-identical LLVM IR:
+All 3 hosts bootstrapped cleanly from archived Wave 7.2 seeds (`847e2de`) with bit-exact `stage2.ll == stage3.ll` and `68` compiled JVM `.class` files (`javac --release 21 -g:none`). Linux and macOS produce byte-identical LLVM IR:
 
 | Host | Target | `stage2.ll == stage3.ll` Size | SHA-256 | Total Time |
 | --- | --- | ---: | --- | ---: |
