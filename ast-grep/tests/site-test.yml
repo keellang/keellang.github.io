@@ -1,0 +1,5 @@
+id: site-no-jso-artifact
+valid:
+  - const compiler = "keel-wasi";
+invalid:
+  - const legacy = "js_of_ocaml";

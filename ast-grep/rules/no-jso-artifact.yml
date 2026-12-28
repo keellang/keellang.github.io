@@ -1,0 +1,13 @@
+id: site-no-jso-artifact
+language: javascript
+severity: error
+files:
+  - "playground/keel_compiler.js"
+  - "site/static/playground/keel_compiler.js"
+message: "Legacy js_of_ocaml reference forbidden in zero-OCaml website playground"
+rule:
+  any:
+    - kind: string_fragment
+      regex: "js_of_ocaml"
+    - kind: identifier
+      regex: "js_of_ocaml"
