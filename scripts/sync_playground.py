@@ -18,7 +18,7 @@ DEST = ROOT / "site" / "static" / "playground"
 
 def download(url: str) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "keellang.github.io-playground-sync"})
-    with urllib.request.urlopen(request) as response:
+    with urllib.request.urlopen(request, timeout=60) as response:
         return response.read()
 
 
@@ -48,7 +48,6 @@ def copy_tree(source: Path) -> None:
         shutil.copytree(staging, DEST)
     index = DEST / "index.html"
     text = index.read_text(encoding="utf-8")
-    text = text.replace("Keel", "Keel")
     text = text.replace("v1.0.0", "v1.2.0")
     index.write_text(text, encoding="utf-8", newline="\n")
 
