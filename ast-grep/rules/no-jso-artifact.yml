@@ -11,3 +11,5 @@ rule:
       regex: "js_of_ocaml"
     - kind: identifier
       regex: "js_of_ocaml"
+    - kind: comment
+      regex: "js_of_ocaml"
